@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useLineSearch, useNearbyHighlights, useStationSearch, type Coords } from '../api/queries'
-import { LINE_NETWORKS, parseTransportType, STATION_NOUN, TRANSPORT_COLORS, TRANSPORT_NAMES, type LineNetwork } from '../api/transport'
+import { LINE_NETWORKS, parseTransportType, STATION_NOUN, TRANSPORT_NAMES, type LineNetwork } from '../api/transport'
 import type { Line, NearbyStation, StationSearchResult } from '../api/types'
 import { ArrivalTime } from '../components/ArrivalTime'
 import { ErrorState } from '../components/ErrorState'
 import { CloseIcon, SearchIcon } from '../components/Icons'
 import { LineBadge } from '../components/LineBadge'
+import { NetworkIcon } from '../components/NetworkIcon'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useGeolocation } from '../hooks/useGeolocation'
 import { useNow } from '../hooks/useNow'
 import { t } from '../i18n'
 import { routeLabel } from '../lib/lines'
+import { mapFilterTypeOf } from '../lib/map'
 import {
   formatDistance,
   MAX_STATION_RESULTS,
@@ -167,7 +169,7 @@ function StationResult({ result }: { result: StationSearchResult }) {
       <Link to={to} className="list-item">
         {/* Bus y Bicing, el icono de la red; una estación agrupada también (sus líneas van debajo); el resto, la línea */}
         {network === 'bus' || network === 'bicing' || grouped.length > 0 ? (
-          <NetworkIcon network={network} />
+          <NetworkIcon type={mapFilterTypeOf(result) ?? network} />
         ) : (
           <LineBadge name={result.line_name} color={result.line_color} />
         )}
@@ -186,16 +188,6 @@ function StationResult({ result }: { result: StationSearchResult }) {
         </span>
       </Link>
     </li>
-  )
-}
-
-/** Círculo con la inicial de la red y su color (la app usa los logotipos oficiales). */
-function NetworkIcon({ network }: { network: keyof typeof TRANSPORT_NAMES }) {
-  const label = network === 'bicing' ? 'Bi' : network === 'rodalies' ? 'R' : network === 'fgc' ? 'FGC' : TRANSPORT_NAMES[network].charAt(0)
-  return (
-    <span className="network-icon" style={{ background: TRANSPORT_COLORS[network] }} aria-hidden="true">
-      {label}
-    </span>
   )
 }
 
@@ -225,7 +217,7 @@ function SearchHome({ location, coords }: { location: ReturnType<typeof useGeolo
         {LINE_NETWORKS.map((network) => (
           <li key={network}>
             <Link to={linkTo.networkLines(network)} className="list-item">
-              <NetworkIcon network={network} />
+              <NetworkIcon type={network} />
               <span className="list-item__text">
                 <span className="list-item__title">{TRANSPORT_NAMES[network]}</span>
                 <span className="list-item__subtitle">{browseDescription(network)}</span>
@@ -282,7 +274,7 @@ function NearbyRow({ station, nowMs }: { station: NearbyStation; nowMs: number }
   return (
     <li>
       <Link to={linkTo.station(station.physical_station_id, { lineId })} className="list-item list-item--top">
-        <NetworkIcon network={network} />
+        <NetworkIcon type={network} />
         <span className="list-item__text">
           <span className="nearby-title">
             <span className="list-item__title">{station.station_name}</span>

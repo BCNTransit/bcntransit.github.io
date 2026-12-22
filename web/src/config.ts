@@ -12,5 +12,5 @@ export const config = {
   },
   /** Centro y zoom iniciales del mapa: Plaça de Catalunya. */
   mapCenter: { lng: 2.17, lat: 41.387 },
-  mapZoom: 13,
+  mapZoom: 15,
 } as const

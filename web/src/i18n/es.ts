@@ -40,6 +40,23 @@ export const es = {
   map: {
     title: 'Mapa', // [menu_map]
     ariaLabel: 'Mapa de Barcelona',
+    filtersLabel: 'Redes que se ven en el mapa',
+    loadingStations: 'Cargando estaciones cercanas…', // [map_loading_stations]
+    noNearbyStations: 'No se han encontrado estaciones cercanas', // [map_no_nearby_stations]
+    zoomInToSearch: 'Acerca el mapa para buscar estaciones', // [map_zoom_in_to_search]
+    radiusExpanded: (from: string, to: string) => `Nada a ${from}: mostrando hasta ${to}`, // [map_radius_expanded]
+    stationsError: 'No se han podido cargar las estaciones de esta zona',
+    centerLocation: 'Centrar en mi ubicación', // [cd_center_location]
+    locationUnavailable: 'No hemos podido saber dónde estás. Revisa el permiso de ubicación del navegador.',
+    refresh: 'Actualizar', // [cd_refresh]
+    arrivalsTitle: 'Próximas llegadas', // [station_arrivals_title]
+    arrivalsError: 'No se han podido cargar las llegadas', // [map_arrivals_error]
+    noLiveData: 'Sin datos en tiempo real', // [favorites_no_live_data]
+    tapArrivalHint: 'Toca una llegada para abrir la estación', // [hint_tap_line_station]
+    linesTitle: 'Líneas',
+    openStation: 'Ver estación',
+    bicingDetails: 'Ver detalle',
+    userLocation: 'Tu ubicación',
   },
 
   lines: {

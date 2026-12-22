@@ -1,9 +1,11 @@
 /** Consultas de TanStack Query sobre el cliente: claves, caché y refresco del tiempo real. */
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  getArrivals,
   getBicingStation,
   getLine,
   getNearbyHighlights,
+  getNearbyStations,
   getLines,
   getLineStations,
   getStation,
@@ -15,7 +17,7 @@ import {
 } from './client'
 import { isApiError } from './errors'
 import type { LineNetwork } from './transport'
-import type { Line } from './types'
+import type { Line, NearbyStation } from './types'
 
 /** Cada cuánto se piden las llegadas de una estación, como la app (`ROUTES_REFRESH_MS`). */
 export const ARRIVALS_REFRESH_MS = 20_000
@@ -45,6 +47,8 @@ export const queryKeys = {
   searchLines: (query: string) => ['searchLines', query] as const,
   nearby: (coords: Coords | null) => ['nearby', coords?.lat, coords?.lon] as const,
   bicingStation: (stationId: string) => ['bicingStation', stationId] as const,
+  mapStations: (center: Coords | null) => ['mapStations', center?.lat, center?.lon] as const,
+  stationArrivals: (network: LineNetwork, stationId: string) => ['stationArrivals', network, stationId] as const,
 }
 
 export interface Coords {
@@ -175,6 +179,53 @@ export function useBicingStation(stationId: string | null) {
     queryFn: ({ signal }) => getBicingStation(stationId!, { signal }),
     enabled: !!stationId,
     refetchInterval: (query) => refreshIntervalAfter(query.state.error, BICING_REFRESH_MS),
+    staleTime: 0,
+  })
+}
+
+// --- Mapa ----------------------------------------------------------------------------------------
+
+/** Estaciones de una zona del mapa. */
+export interface MapStations {
+  center: Coords
+  stations: NearbyStation[]
+  /** Radio con el que se buscó de verdad (el que dibuja el círculo). */
+  radiusKm: number
+}
+
+/**
+ * Estaciones alrededor de [center]. Si en [radiiKm][0] no hay nada que enseñar ([hasVisible], con
+ * los filtros de ese momento) se prueba con los siguientes, como la app. Los datos anteriores se
+ * quedan mientras llega la nueva zona, para que los marcadores no parpadeen.
+ */
+export function useMapStations(center: Coords | null, radiiKm: readonly number[], hasVisible: (stations: NearbyStation[]) => boolean) {
+  return useQuery({
+    queryKey: queryKeys.mapStations(center),
+    queryFn: async ({ signal }): Promise<MapStations> => {
+      let result: MapStations = { center: center!, stations: [], radiusKm: radiiKm[0] }
+      for (const radiusKm of radiiKm) {
+        result = { center: center!, stations: await getNearbyStations(center!.lat, center!.lon, radiusKm, { signal }), radiusKm }
+        if (hasVisible(result.stations)) break
+      }
+      return result
+    },
+    enabled: center !== null,
+    placeholderData: keepPreviousData,
+    // La disponibilidad de Bicing cambia cada minuto; volver a una zona recién vista no repite la petición
+    staleTime: BICING_REFRESH_MS,
+  })
+}
+
+/** Cada cuánto se refrescan las llegadas del detalle del mapa (`MapViewModel.ARRIVALS_REFRESH_MS`). */
+export const MAP_ARRIVALS_REFRESH_MS = 30_000
+
+/** Resumen de llegadas de todas las líneas de una estación, solo mientras su detalle está abierto. */
+export function useStationArrivals(network: LineNetwork | null, stationId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.stationArrivals(network ?? 'metro', stationId ?? ''),
+    queryFn: ({ signal }) => getArrivals(network!, stationId!, 4, { signal }),
+    enabled: network !== null && !!stationId,
+    refetchInterval: (query) => refreshIntervalAfter(query.state.error, MAP_ARRIVALS_REFRESH_MS),
     staleTime: 0,
   })
 }
