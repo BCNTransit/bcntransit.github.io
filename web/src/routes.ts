@@ -16,6 +16,7 @@ export const patterns = {
   networkLines: '/lineas/:network',
   line: '/linea/:lineId',
   station: '/estacion/:stationId',
+  bicing: '/bicing/:stationId',
 } as const
 
 const enc = encodeURIComponent
@@ -34,4 +35,8 @@ export const linkTo = {
     const search = params.toString()
     return `/estacion/${enc(stationId)}${search ? `?${search}` : ''}`
   },
+  /** Estación de Bicing; acepta el id con prefijo ("bicing-62") o sin él. */
+  bicing: (stationId: string) => `/bicing/${enc(stationId)}`,
+  /** Buscar, con el texto en la URL para poder volver atrás sin perderlo. */
+  search: (query: string) => (query ? `/buscar?q=${enc(query)}` : '/buscar'),
 }

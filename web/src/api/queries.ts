@@ -1,13 +1,17 @@
 /** Consultas de TanStack Query sobre el cliente: claves, caché y refresco del tiempo real. */
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  getBicingStation,
   getLine,
+  getNearbyHighlights,
   getLines,
   getLineStations,
   getStation,
   getStationAlerts,
   getStationLineRoutes,
   getStationRoutes,
+  searchLines,
+  searchStations,
 } from './client'
 import { isApiError } from './errors'
 import type { LineNetwork } from './transport'
@@ -37,7 +41,19 @@ export const queryKeys = {
   stationByCode: (network: LineNetwork, code: string) => ['station', network, code] as const,
   stationRoutes: (network: LineNetwork, stationId: string, lineId: string | null) => ['stationRoutes', network, stationId, lineId] as const,
   stationAlerts: (network: LineNetwork, stationId: string) => ['stationAlerts', network, stationId] as const,
+  searchStations: (query: string, coords: Coords | null) => ['searchStations', query, coords?.lat, coords?.lon] as const,
+  searchLines: (query: string) => ['searchLines', query] as const,
+  nearby: (coords: Coords | null) => ['nearby', coords?.lat, coords?.lon] as const,
+  bicingStation: (stationId: string) => ['bicingStation', stationId] as const,
 }
+
+export interface Coords {
+  lat: number
+  lon: number
+}
+
+/** Disponibilidad de Bicing: el backend la renueva cada minuto. */
+export const BICING_REFRESH_MS = 60_000
 
 export function useLines(network: LineNetwork | null) {
   return useQuery({
@@ -112,5 +128,53 @@ export function useStationAlerts(network: LineNetwork | null, stationId: string 
     queryFn: ({ signal }) => getStationAlerts(network!, stationId!, { signal }),
     enabled: network !== null && !!stationId,
     staleTime: 5 * 60_000,
+  })
+}
+
+/**
+ * Estaciones y paradas por nombre o código (una fila por estación con todas sus líneas). Con la
+ * ubicación, el backend ordena también por cercanía y da la distancia. Mientras llega una búsqueda
+ * nueva se siguen viendo los resultados anteriores.
+ */
+export function useStationSearch(query: string | null, coords: Coords | null) {
+  return useQuery({
+    queryKey: queryKeys.searchStations(query ?? '', coords),
+    queryFn: ({ signal }) => searchStations({ name: query!, lat: coords?.lat, lon: coords?.lon, groupStations: true }, { signal }),
+    enabled: !!query,
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** Líneas por su nombre corto ("V15", "R2 Nord"). Son un extra: si fallan quedan las estaciones. */
+export function useLineSearch(query: string | null) {
+  return useQuery({
+    queryKey: queryKeys.searchLines(query ?? ''),
+    queryFn: ({ signal }) => searchLines(query!, { signal }),
+    enabled: !!query,
+    staleTime: CATALOG_STALE_MS,
+    placeholderData: keepPreviousData,
+    retry: false,
+  })
+}
+
+/** "Cerca de ti": pocas estaciones variadas, elegidas por el backend, con sus próximas salidas. */
+export function useNearbyHighlights(coords: Coords | null) {
+  return useQuery({
+    queryKey: queryKeys.nearby(coords),
+    queryFn: ({ signal }) => getNearbyHighlights(coords!.lat, coords!.lon, { limit: 6, includeDepartures: true }, { signal }),
+    enabled: coords !== null,
+    // Como la app: no se repite a cada vuelta a la pestaña, pero sí pasados dos minutos
+    staleTime: 2 * 60_000,
+  })
+}
+
+export function useBicingStation(stationId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.bicingStation(stationId ?? ''),
+    queryFn: ({ signal }) => getBicingStation(stationId!, { signal }),
+    enabled: !!stationId,
+    refetchInterval: (query) => refreshIntervalAfter(query.state.error, BICING_REFRESH_MS),
+    staleTime: 0,
   })
 }

@@ -18,7 +18,7 @@ const startsWithAny = (pathname: string, prefixes: string[]) =>
 const TABS: Tab[] = [
   { to: paths.map, label: t.nav.map, icon: <MapIcon />, isActive: (p) => p === paths.map },
   { to: paths.lines, label: t.nav.lines, icon: <LinesIcon />, isActive: (p) => startsWithAny(p, [paths.lines, '/linea', '/estacion']) },
-  { to: paths.search, label: t.nav.search, icon: <SearchIcon />, isActive: (p) => startsWithAny(p, [paths.search]) },
+  { to: paths.search, label: t.nav.search, icon: <SearchIcon />, isActive: (p) => startsWithAny(p, [paths.search, '/bicing']) },
   { to: paths.planner, label: t.nav.planner, icon: <DirectionsIcon />, isActive: (p) => startsWithAny(p, [paths.planner]) },
 ]
 
