@@ -318,8 +318,11 @@ export interface StationSearchResult {
   lines?: SearchResultLine[] | null
 }
 
+/** El backend lo tipa como `Dict[str, str]`; en la práctica trae estos tres campos. */
 export interface NearbyStationLine {
-  [key: string]: string
+  id?: string
+  name?: string
+  color?: string
 }
 
 export interface NearbyStation {
