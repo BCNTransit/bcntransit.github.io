@@ -25,6 +25,7 @@ import {
 import { linkTo } from '../routes'
 import { LinePanel, PlacePanel, StationPanel } from './map/MapPanel'
 import { MapSearch, type SearchPick } from './map/MapSearch'
+import { MapTrains } from './map/MapTrains'
 import {
   installNetworkLayers,
   LINE_LAYERS,
@@ -32,6 +33,7 @@ import {
   setNetworkData,
   setSelectedStation,
   STATION_LAYERS,
+  TRAIN_LAYERS,
 } from './map/networkLayers'
 
 // MapLibre busca su worker junto a su propio módulo, que Vite renombra al empaquetar
@@ -45,6 +47,7 @@ const CLOSE_ZOOM = 14
 const FOCUS_ZOOM = 15
 /** Margen (px) alrededor del toque: las estaciones son puntos pequeños y los trazados, finos. */
 const STATION_TAP_PX = 8
+const TRAIN_TAP_PX = 6
 const LINE_TAP_PX = 5
 /** Desde aquí el panel va a la izquierda (mismo corte que el CSS); por debajo, abajo. */
 const WIDE_QUERY = '(min-width: 840px)'
@@ -107,6 +110,9 @@ export default function MapPage() {
   const selectedStation = stationsById.get(params.get(STATION_PARAM) ?? '') ?? null
   const highlightedLine = linesById.get(params.get(LINE_PARAM) ?? '') ?? null
   const highlightedLineId = highlightedLine?.id ?? null
+  // Tren tocado (su globo): solo vale mientras siga resaltada su línea
+  const [trainSelection, setTrainSelection] = useState<{ lineId: string; trainId: string } | null>(null)
+  const selectedTrainId = trainSelection && trainSelection.lineId === highlightedLineId ? trainSelection.trainId : null
 
   const updateParams = useCallback(
     (change: ParamChange) => {
@@ -132,25 +138,38 @@ export default function MapPage() {
   const [centerRequest, setCenterRequest] = useState(0)
 
   // Lo que necesitan los manejadores de MapLibre, que se registran una sola vez
-  const handlersRef = useRef<{ station: (id: string) => void; line: (id: string) => void; background: () => void }>({
+  const handlersRef = useRef<{
+    train: (id: string) => void
+    station: (id: string) => void
+    line: (id: string) => void
+    background: () => void
+  }>({
+    train: () => {},
     station: () => {},
     line: () => {},
     background: () => {},
   })
   useEffect(() => {
     handlersRef.current = {
+      train: (id) => {
+        if (highlightedLineId) setTrainSelection({ lineId: highlightedLineId, trainId: id })
+      },
       station: (id) => {
+        setTrainSelection(null)
         setPin(null)
         updateParams({ [STATION_PARAM]: id })
       },
       // Tocar la línea ya resaltada la quita; tocar otra la cambia (y cierra la estación)
       line: (id) => {
+        setTrainSelection(null)
         setPin(null)
         updateParams({ [LINE_PARAM]: id === highlightedLineId ? null : id, [STATION_PARAM]: null })
       },
-      // Fuera de todo: primero se cierra lo abierto (chincheta o estación); si no hay, se quita el resaltado
+      // Fuera de todo: primero se cierra lo abierto (globo del tren, chincheta o estación); si no hay,
+      // se quita el resaltado
       background: () => {
-        if (pin) setPin(null)
+        if (selectedTrainId) setTrainSelection(null)
+        else if (pin) setPin(null)
         else updateParams(selectedStation ? { [STATION_PARAM]: null } : { [LINE_PARAM]: null })
       },
     }
@@ -209,6 +228,8 @@ export default function MapPage() {
     }
 
     map.on('click', (event) => {
+      const trainId = near(event, TRAIN_TAP_PX, TRAIN_LAYERS)[0]?.properties?.id as string | undefined
+      if (trainId) return handlersRef.current.train(trainId)
       const stationId = nearestStation(event)
       if (stationId) return handlersRef.current.station(stationId)
       const lineId = near(event, LINE_TAP_PX, LINE_LAYERS)[0]?.properties?.id as string | undefined
@@ -219,7 +240,7 @@ export default function MapPage() {
     // Ratón: mano sobre lo que se puede tocar y, en los trazados, qué líneas pasan por ahí
     map.on('mousemove', (event) => {
       const canvas = map.getCanvas()
-      if (near(event, STATION_TAP_PX, STATION_LAYERS).length > 0) {
+      if (near(event, TRAIN_TAP_PX, TRAIN_LAYERS).length > 0 || near(event, STATION_TAP_PX, STATION_LAYERS).length > 0) {
         canvas.style.cursor = 'pointer'
         canvas.title = ''
         return
@@ -444,6 +465,7 @@ export default function MapPage() {
   }
 
   const closePin = useCallback(() => setPin(null), [])
+  const closeTrain = useCallback(() => setTrainSelection(null), [])
   const selectStation = useCallback((stationId: string) => updateParams({ [STATION_PARAM]: stationId }), [updateParams])
   const closeStation = useCallback(() => updateParams({ [STATION_PARAM]: null }), [updateParams])
   const closeLine = useCallback(() => updateParams({ [LINE_PARAM]: null }), [updateParams])
@@ -465,6 +487,16 @@ export default function MapPage() {
       {/* El contenedor de MapLibre va dentro: su CSS le fija position: relative */}
       <div className="map" role="region" aria-label={t.map.ariaLabel}>
         <div ref={containerRef} className="map__canvas" />
+        {config.liveTrains && highlightedLine && (
+          <MapTrains
+            key={`trains-${highlightedLine.id}`}
+            mapRef={mapRef}
+            styleVersion={styleVersion}
+            line={highlightedLine}
+            selectedTrainId={selectedTrainId}
+            onCloseTrain={closeTrain}
+          />
+        )}
 
         <div className="map__top">
           <div className="map__bar">

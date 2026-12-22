@@ -13,4 +13,9 @@ export const config = {
   /** Centro y zoom iniciales del mapa: Plaça de Catalunya, con Barcelona y su área a la vista. */
   mapCenter: { lng: 2.17, lat: 41.387 },
   mapZoom: 12,
+  /**
+   * Trenes estimados de la línea resaltada en el mapa. Se apaga aquí si hiciera falta (coste en
+   * peticiones al backend o decisión de producto: en la app el mapa en vivo es Premium).
+   */
+  liveTrains: true,
 } as const

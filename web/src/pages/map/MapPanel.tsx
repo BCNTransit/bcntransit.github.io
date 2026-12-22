@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { useBicingStation, useStationAlerts, useStationArrivals } from '../../api/queries'
 import { TRANSPORT_NAMES, type LineNetwork } from '../../api/transport'
 import { AlertList } from '../../components/AlertList'
-import { ArrivalTime } from '../../components/ArrivalTime'
+import { ArrivalTime, FreshnessLabel } from '../../components/ArrivalTime'
 import { CloseIcon } from '../../components/Icons'
 import { LineBadge } from '../../components/LineBadge'
 import { NetworkIcon } from '../../components/NetworkIcon'
@@ -15,6 +15,7 @@ import { lineForStation, nearbyConnections, visibleTrips, type MapLine, type Map
 import { bicingNotice } from '../../lib/search'
 import { STATION_TYPE_NAMES } from '../../lib/stationTypes'
 import { linkTo } from '../../routes'
+import { useLiveTrains } from './useLiveTrains'
 
 /**
  * Panel del mapa: a la izquierda en pantallas anchas, abajo en móvil (el CSS decide). Escape lo
@@ -217,10 +218,42 @@ export function LinePanel({ line, onClose }: { line: MapLine; onClose: () => voi
         </p>
       )}
       {line.path.length === 0 && <p className="map-sheet__message">{t.map.noLinePath}</p>}
+      <LineTrains line={line} />
       <Link to={linkTo.line(line.id)} className="button map-sheet__action">
         {t.map.openLine}
       </Link>
     </Panel>
+  )
+}
+
+/** Cuántos trenes de la línea se ven en el mapa, y de cuándo son los datos. */
+function LineTrains({ line }: { line: MapLine }) {
+  const { enabled, query, trains, stale, nowMs } = useLiveTrains(line)
+  if (!enabled) return null
+  const failed = query.isError || stale
+  return (
+    <>
+      <h3 className="map-sheet__subtitle">{t.map.trainsTitle}</h3>
+      {query.isPending || (stale && query.isFetching) ? (
+        <p className="map-sheet__message" role="status">
+          {t.map.trainsLoading}
+        </p>
+      ) : !query.data || stale ? (
+        <p className="map-sheet__message">{describeError(query.error, undefined, t.map.trainsError).message}</p>
+      ) : trains.length === 0 ? (
+        <p className="map-sheet__message">{t.map.trainsNone}</p>
+      ) : (
+        <div className="map-trains">
+          <p className="map-trains__count">
+            <span className="realtime-dot" aria-hidden="true" />
+            {t.map.trainsCount(trains.length)}
+          </p>
+          <p className="map-trains__note">{t.map.trainsEstimated}</p>
+          {query.data.failedStations > 0 && <p className="map-trains__note">{t.map.trainsPartial}</p>}
+        </div>
+      )}
+      {query.data && !stale && <FreshnessLabel updatedAtMs={query.dataUpdatedAt} failed={failed} nowMs={nowMs} />}
+    </>
   )
 }
 

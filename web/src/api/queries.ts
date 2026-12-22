@@ -18,7 +18,8 @@ import {
 import { isApiError } from './errors'
 import type { LineNetwork } from './transport'
 import { buildNetworkData, type MapLine, type MapNetwork, type MapStation, type NetworkMapData } from '../lib/map'
-import type { Line } from './types'
+import { trainStationsInOrder, type TrainStation } from '../lib/trains'
+import type { Line, LineRoute } from './types'
 
 /** Cada cuánto se piden las llegadas de una estación, como la app (`ROUTES_REFRESH_MS`). */
 export const ARRIVALS_REFRESH_MS = 20_000
@@ -49,6 +50,7 @@ export const queryKeys = {
   bicingStation: (stationId: string) => ['bicingStation', stationId] as const,
   networkMap: (network: MapNetwork) => ['networkMap', network] as const,
   stationArrivals: (network: LineNetwork, stationId: string) => ['stationArrivals', network, stationId] as const,
+  lineTrains: (network: LineNetwork, lineId: string) => ['lineTrains', network, lineId] as const,
 }
 
 export interface Coords {
@@ -84,12 +86,18 @@ export function useLine(network: LineNetwork | null, lineId: string | null) {
   })
 }
 
+function lineStationsQuery(network: LineNetwork, lineId: string) {
+  return {
+    queryKey: queryKeys.lineStations(network, lineId),
+    queryFn: ({ signal }: { signal: AbortSignal }) => getLineStations(network, lineId, { signal }),
+    staleTime: CATALOG_STALE_MS,
+  }
+}
+
 export function useLineStations(network: LineNetwork | null, lineId: string | null) {
   return useQuery({
-    queryKey: queryKeys.lineStations(network ?? 'metro', lineId ?? ''),
-    queryFn: ({ signal }) => getLineStations(network!, lineId!, { signal }),
+    ...lineStationsQuery(network ?? 'metro', lineId ?? ''),
     enabled: network !== null && !!lineId,
-    staleTime: CATALOG_STALE_MS,
   })
 }
 
@@ -245,5 +253,97 @@ export function useStationArrivals(network: LineNetwork | null, stationId: strin
     enabled: network !== null && !!stationId,
     refetchInterval: (query) => refreshIntervalAfter(query.state.error, MAP_ARRIVALS_REFRESH_MS),
     staleTime: 0,
+  })
+}
+
+// --- Trenes de una línea -------------------------------------------------------------------------
+
+/**
+ * Cada cuánto se vuelven a pedir los trenes de la línea resaltada. Cuesta una petición por estación
+ * (hasta 44 en la RG1: ~90 por minuto de las 600 que permite el backend por IP).
+ */
+export const LINE_TRAINS_REFRESH_MS = 30_000
+/** Peticiones a la vez: no satura la conexión del móvil ni el backend. */
+const LINE_TRAINS_CONCURRENCY = 6
+/** Una estación que tarda más que esto se da por fallida: no retiene los trenes de toda la línea. */
+const LINE_TRAINS_STATION_TIMEOUT_MS = 8_000
+
+/** La señal de la consulta más un tiempo máximo (si el navegador sabe combinarlas). */
+function withTimeout(signal: AbortSignal, ms: number): AbortSignal {
+  return typeof AbortSignal.any === 'function' && typeof AbortSignal.timeout === 'function'
+    ? AbortSignal.any([signal, AbortSignal.timeout(ms)])
+    : signal
+}
+
+export interface LineTrainsData {
+  stations: TrainStation[]
+  /** Rutas de la línea en cada estación que ha respondido. */
+  routesByStation: Record<string, LineRoute[]>
+  /** Estaciones que han fallado en este refresco: sus trenes pueden salir peor situados. */
+  failedStations: number
+}
+
+/** Hace [task] con cada elemento, [limit] a la vez. Si una tarea lanza, no se empiezan más. */
+async function forEachLimited<T>(items: readonly T[], limit: number, task: (item: T) => Promise<void>) {
+  let next = 0
+  let stopped = false
+  const worker = async () => {
+    while (!stopped && next < items.length) {
+      const item = items[next++]
+      try {
+        await task(item)
+      } catch (error) {
+        stopped = true
+        throw error
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+}
+
+async function fetchLineTrains(
+  queryClient: QueryClient,
+  network: MapNetwork,
+  lineId: string,
+  signal: AbortSignal,
+): Promise<LineTrainsData> {
+  const stations = trainStationsInOrder(await queryClient.ensureQueryData(lineStationsQuery(network, lineId)))
+  const routesByStation: Record<string, LineRoute[]> = {}
+  let failedStations = 0
+  let firstError: unknown = null
+  await forEachLimited(stations, LINE_TRAINS_CONCURRENCY, async (station) => {
+    try {
+      const routes = await getStationLineRoutes(network, station.id, lineId, {
+        signal: withTimeout(signal, LINE_TRAINS_STATION_TIMEOUT_MS),
+      })
+      routesByStation[station.id] = routes.filter((route) => !route.line_id || route.line_id === lineId)
+    } catch (error) {
+      // Con el límite superado o la consulta cancelada se para todo; un fallo suelto (o lento), se salta
+      if (signal.aborted || (isApiError(error) && error.kind === 'rate-limited')) throw error
+      failedStations++
+      firstError ??= error
+    }
+  })
+  // Con menos de la mitad de las estaciones los trenes saldrían mal situados: mejor el error
+  if (stations.length > 0 && failedStations > stations.length / 2) throw firstError
+  return { stations, routesByStation, failedStations }
+}
+
+/**
+ * Próximas llegadas de una línea en todas sus estaciones, para situar sus trenes. Solo con la línea
+ * resaltada y la pestaña a la vista; tras un 429 espera lo que diga el backend.
+ */
+export function useLineTrains(network: MapNetwork | null, lineId: string | null) {
+  const queryClient = useQueryClient()
+  return useQuery({
+    queryKey: queryKeys.lineTrains(network ?? 'metro', lineId ?? ''),
+    queryFn: ({ signal }) => fetchLineTrains(queryClient, network!, lineId!, signal),
+    enabled: network !== null && !!lineId,
+    refetchInterval: (query) => refreshIntervalAfter(query.state.error, LINE_TRAINS_REFRESH_MS),
+    staleTime: LINE_TRAINS_REFRESH_MS / 2,
+    // Un reintento cuesta otra tanda entera de peticiones: uno como mucho, y nunca tras un 429
+    retry: (failures, error) => failures < 1 && !(isApiError(error) && error.kind === 'rate-limited'),
+    // Fuera de la línea los datos no sirven para nada; se liberan pronto
+    gcTime: 60_000,
   })
 }

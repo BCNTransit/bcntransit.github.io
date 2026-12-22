@@ -1465,3 +1465,86 @@ a.map-arrivals__row:hover {
   border-radius: 50%;
   background: #fff;
 }
+
+/* Trenes de la línea resaltada: recuento en el panel y globo del tren tocado */
+.map-trains {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.map-trains__count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 600;
+}
+
+.map-trains__note {
+  margin: 0;
+  color: var(--color-on-surface-variant);
+  font-size: 13px;
+}
+
+.train-popup .maplibregl-popup-content {
+  padding: 10px 32px 10px 12px;
+  border-radius: var(--radius-m);
+  background: var(--color-surface);
+  color: var(--color-on-surface);
+  box-shadow: var(--shadow-1), 0 4px 12px rgb(0 0 0 / 0.18);
+  font: inherit;
+}
+
+.train-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.train-popup.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.train-popup.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+  border-top-color: var(--color-surface);
+}
+
+.train-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.train-popup.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.train-popup.maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-bottom-color: var(--color-surface);
+}
+
+.train-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: var(--color-surface);
+}
+
+.train-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: var(--color-surface);
+}
+
+.train-popup .maplibregl-popup-close-button {
+  top: 4px;
+  right: 4px;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-full);
+  color: var(--color-on-surface-variant);
+  font-size: 20px;
+}
+
+.train-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.train-info p {
+  margin: 0;
+}
+
+.train-info__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.train-info__note {
+  color: var(--color-on-surface-variant);
+  font-size: 12px;
+}

@@ -57,6 +57,17 @@ export const es = {
     searchedPlace: 'Resultado de la búsqueda',
     lineHasAlerts: 'Esta línea tiene avisos. Los verás en sus paradas.',
     noLinePath: 'No tenemos el recorrido de esta línea: solo se ven sus estaciones.',
+    trainsTitle: 'Trenes en la línea',
+    trainsLoading: 'Buscando trenes…',
+    trainsCount: (n: number) => (n === 1 ? '1 tren ahora mismo' : `${n} trenes ahora mismo`),
+    trainsNone: 'Ahora mismo no hay trenes con datos en tiempo real en esta línea.',
+    trainsEstimated: 'Posición aproximada, calculada con las llegadas en tiempo real.',
+    trainsError: 'No se han podido cargar los trenes.',
+    trainsPartial: 'Algunas estaciones no han respondido: puede faltar algún tren.',
+    trainLabel: (line: string, destination: string) => `Tren de la ${line} hacia ${destination}`,
+    trainTowards: (destination: string) => `Hacia ${destination}`,
+    trainNextStation: 'Próxima estación',
+    trainAtStation: 'En la estación',
   },
 
   lines: {

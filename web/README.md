@@ -29,6 +29,11 @@ localhost) y la web lo pide al mismo origen. Cuenta para el límite de peticione
 - Mapa: la red de metro, FGC, Rodalies y tram entera, con los trazados de `/{red}/lines` (polilíneas
   de Google) y las estaciones de `/{red}/network/stations`. Bus no: son demasiadas líneas. La estación
   abierta y la línea resaltada van en la URL (`/web/#/?estacion=metro-104&linea=metro-94`).
+- Trenes: solo los de la línea resaltada, y estimados. La clave web no puede leer posiciones de
+  vehículos, así que cada 30 s se pide `/{red}/{stations|stops}/{id}/routes/{línea}` en todas sus
+  estaciones (6 a la vez; hasta 44 en la RG1, ~90 peticiones/min) y cada tren se sitúa entre la
+  estación anterior y la próxima según lo que le falta (`src/lib/trains.ts`). Todas las líneas a la
+  vez no: ~490 estaciones superarían el límite de 600/min. Se apaga con `config.liveTrains`.
 - Buscador: en la barra superior del mapa (`/` lo enfoca). Lo que está en el mapa se abre en él; las
   paradas de bus y Bicing, con una chincheta y su panel; las líneas de bus, en su página.
 - Cliente de API: `src/api/client.ts` (tipos en `src/api/types.ts`). Solo `GET` y solo los routers de
