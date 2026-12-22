@@ -40,6 +40,23 @@ export const es = {
   map: {
     title: 'Mapa', // [menu_map]
     ariaLabel: 'Mapa de Barcelona',
+    filtersLabel: 'Redes que se ven en el mapa',
+    loadingStations: 'Cargando estaciones cercanas…', // [map_loading_stations]
+    noNearbyStations: 'No se han encontrado estaciones cercanas', // [map_no_nearby_stations]
+    zoomInToSearch: 'Acerca el mapa para buscar estaciones', // [map_zoom_in_to_search]
+    radiusExpanded: (from: string, to: string) => `Nada a ${from}: mostrando hasta ${to}`, // [map_radius_expanded]
+    stationsError: 'No se han podido cargar las estaciones de esta zona',
+    centerLocation: 'Centrar en mi ubicación', // [cd_center_location]
+    locationUnavailable: 'No hemos podido saber dónde estás. Revisa el permiso de ubicación del navegador.',
+    refresh: 'Actualizar', // [cd_refresh]
+    arrivalsTitle: 'Próximas llegadas', // [station_arrivals_title]
+    arrivalsError: 'No se han podido cargar las llegadas', // [map_arrivals_error]
+    noLiveData: 'Sin datos en tiempo real', // [favorites_no_live_data]
+    tapArrivalHint: 'Toca una llegada para abrir la estación', // [hint_tap_line_station]
+    linesTitle: 'Líneas',
+    openStation: 'Ver estación',
+    bicingDetails: 'Ver detalle',
+    userLocation: 'Tu ubicación',
   },
 
   lines: {
@@ -118,6 +135,43 @@ export const es = {
     title: 'Buscar', // [menu_search]
     placeholder: 'Estación, parada, línea o código', // [search_placeholder]
     hint: 'Busca por estación, parada, línea (V15, R2…) o código de parada.', // [search_hint]
+    clear: 'Borrar búsqueda',
+    error: 'No hemos podido buscar. Revisa la conexión e inténtalo de nuevo.', // [search_error]
+    noResults: 'No hemos encontrado estaciones con ese nombre.', // [search_no_results]
+    sectionLines: 'Líneas', // [search_section_lines]
+    sectionStations: 'Estaciones y paradas', // [search_section_stations]
+    stopCode: (code: string) => `Código ${code}`, // [search_stop_code]
+    moreLines: (n: number) => `+${n}`, // [search_more_lines]
+    browseTitle: 'Explorar por red', // [search_browse_title]
+    linesAndStations: (network: string) => `Ver líneas y estaciones de ${network}`, // [lines_and_stations]
+    linesAndStops: (network: string) => `Ver líneas y paradas de ${network}`, // [lines_and_stops]
+    nearbyTitle: 'Cerca de ti', // [search_nearby_title]
+    nearbyEmpty: 'No hay paradas a menos de 500 m', // [search_nearby_empty]
+    nearbyError: 'No se han podido cargar las paradas cercanas', // [search_nearby_error]
+    nearbyOtherLines: (lines: string) => `También ${lines}`, // [search_nearby_other_lines]
+    nearbyAsk: 'Mira qué pasa por las paradas que tienes al lado.',
+    nearbyUseLocation: 'Usar mi ubicación',
+    nearbyLocating: 'Buscando tu ubicación…',
+    nearbyUnavailable: 'No hemos podido saber dónde estás. Revisa el permiso de ubicación del navegador.',
+  },
+
+  bicing: {
+    title: 'Bicing',
+    bikes: 'Bicis', // [bicing_bikes]
+    freeDocks: 'Plazas libres', // [bicing_free_docks]
+    electrical: 'Eléctricas', // [bicing_electrical]
+    mechanical: 'Mecánicas', // [bicing_mechanical]
+    inService: 'En servicio', // [bicing_in_service]
+    outOfService: 'Fuera de servicio', // [bicing_out_of_service]
+    compact: (bikes: number, docks: number) => `${bikes} bicis · ${docks} plazas`, // [bicing_station_info_compact]
+    notices: {
+      'out-of-service': 'Esta estación está fuera de servicio', // [bicing_notice_out_of_service]
+      'no-bikes': 'Ahora no hay bicis para coger', // [bicing_notice_no_bikes]
+      'no-docks': 'Sin plazas libres: aquí no podrás dejar la bici', // [bicing_notice_no_docks]
+      'few-bikes': 'Quedan pocas bicis', // [bicing_notice_few_bikes]
+      'few-docks': 'Quedan pocas plazas libres', // [bicing_notice_few_docks]
+    },
+    notFound: 'No hemos encontrado esta estación de Bicing.',
   },
 
   planner: {

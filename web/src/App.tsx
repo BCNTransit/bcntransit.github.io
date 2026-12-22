@@ -11,6 +11,7 @@ const LinesPage = lazy(() => import('./pages/LinesPage'))
 const LineDetailPage = lazy(() => import('./pages/LineDetailPage'))
 const StationPage = lazy(() => import('./pages/StationPage'))
 const SearchPage = lazy(() => import('./pages/SearchPage'))
+const BicingStationPage = lazy(() => import('./pages/BicingStationPage'))
 const PlannerPage = lazy(() => import('./pages/PlannerPage'))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
 
@@ -47,6 +48,7 @@ export default function App() {
         <Route path={patterns.line} element={<LineDetailPage />} />
         <Route path={patterns.station} element={<StationPage />} />
         <Route path={paths.search} element={<SearchPage />} />
+        <Route path={patterns.bicing} element={<BicingStationPage />} />
         <Route path={paths.planner} element={<PlannerPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

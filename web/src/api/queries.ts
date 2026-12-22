@@ -1,17 +1,23 @@
 /** Consultas de TanStack Query sobre el cliente: claves, caché y refresco del tiempo real. */
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  getArrivals,
+  getBicingStation,
   getLine,
+  getNearbyHighlights,
+  getNearbyStations,
   getLines,
   getLineStations,
   getStation,
   getStationAlerts,
   getStationLineRoutes,
   getStationRoutes,
+  searchLines,
+  searchStations,
 } from './client'
 import { isApiError } from './errors'
 import type { LineNetwork } from './transport'
-import type { Line } from './types'
+import type { Line, NearbyStation } from './types'
 
 /** Cada cuánto se piden las llegadas de una estación, como la app (`ROUTES_REFRESH_MS`). */
 export const ARRIVALS_REFRESH_MS = 20_000
@@ -37,7 +43,21 @@ export const queryKeys = {
   stationByCode: (network: LineNetwork, code: string) => ['station', network, code] as const,
   stationRoutes: (network: LineNetwork, stationId: string, lineId: string | null) => ['stationRoutes', network, stationId, lineId] as const,
   stationAlerts: (network: LineNetwork, stationId: string) => ['stationAlerts', network, stationId] as const,
+  searchStations: (query: string, coords: Coords | null) => ['searchStations', query, coords?.lat, coords?.lon] as const,
+  searchLines: (query: string) => ['searchLines', query] as const,
+  nearby: (coords: Coords | null) => ['nearby', coords?.lat, coords?.lon] as const,
+  bicingStation: (stationId: string) => ['bicingStation', stationId] as const,
+  mapStations: (center: Coords | null) => ['mapStations', center?.lat, center?.lon] as const,
+  stationArrivals: (network: LineNetwork, stationId: string) => ['stationArrivals', network, stationId] as const,
 }
+
+export interface Coords {
+  lat: number
+  lon: number
+}
+
+/** Disponibilidad de Bicing: el backend la renueva cada minuto. */
+export const BICING_REFRESH_MS = 60_000
 
 export function useLines(network: LineNetwork | null) {
   return useQuery({
@@ -112,5 +132,100 @@ export function useStationAlerts(network: LineNetwork | null, stationId: string 
     queryFn: ({ signal }) => getStationAlerts(network!, stationId!, { signal }),
     enabled: network !== null && !!stationId,
     staleTime: 5 * 60_000,
+  })
+}
+
+/**
+ * Estaciones y paradas por nombre o código (una fila por estación con todas sus líneas). Con la
+ * ubicación, el backend ordena también por cercanía y da la distancia. Mientras llega una búsqueda
+ * nueva se siguen viendo los resultados anteriores.
+ */
+export function useStationSearch(query: string | null, coords: Coords | null) {
+  return useQuery({
+    queryKey: queryKeys.searchStations(query ?? '', coords),
+    queryFn: ({ signal }) => searchStations({ name: query!, lat: coords?.lat, lon: coords?.lon, groupStations: true }, { signal }),
+    enabled: !!query,
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** Líneas por su nombre corto ("V15", "R2 Nord"). Son un extra: si fallan quedan las estaciones. */
+export function useLineSearch(query: string | null) {
+  return useQuery({
+    queryKey: queryKeys.searchLines(query ?? ''),
+    queryFn: ({ signal }) => searchLines(query!, { signal }),
+    enabled: !!query,
+    staleTime: CATALOG_STALE_MS,
+    placeholderData: keepPreviousData,
+    retry: false,
+  })
+}
+
+/** "Cerca de ti": pocas estaciones variadas, elegidas por el backend, con sus próximas salidas. */
+export function useNearbyHighlights(coords: Coords | null) {
+  return useQuery({
+    queryKey: queryKeys.nearby(coords),
+    queryFn: ({ signal }) => getNearbyHighlights(coords!.lat, coords!.lon, { limit: 6, includeDepartures: true }, { signal }),
+    enabled: coords !== null,
+    // Como la app: no se repite a cada vuelta a la pestaña, pero sí pasados dos minutos
+    staleTime: 2 * 60_000,
+  })
+}
+
+export function useBicingStation(stationId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.bicingStation(stationId ?? ''),
+    queryFn: ({ signal }) => getBicingStation(stationId!, { signal }),
+    enabled: !!stationId,
+    refetchInterval: (query) => refreshIntervalAfter(query.state.error, BICING_REFRESH_MS),
+    staleTime: 0,
+  })
+}
+
+// --- Mapa ----------------------------------------------------------------------------------------
+
+/** Estaciones de una zona del mapa. */
+export interface MapStations {
+  center: Coords
+  stations: NearbyStation[]
+  /** Radio con el que se buscó de verdad (el que dibuja el círculo). */
+  radiusKm: number
+}
+
+/**
+ * Estaciones alrededor de [center]. Si en [radiiKm][0] no hay nada que enseñar ([hasVisible], con
+ * los filtros de ese momento) se prueba con los siguientes, como la app. Los datos anteriores se
+ * quedan mientras llega la nueva zona, para que los marcadores no parpadeen.
+ */
+export function useMapStations(center: Coords | null, radiiKm: readonly number[], hasVisible: (stations: NearbyStation[]) => boolean) {
+  return useQuery({
+    queryKey: queryKeys.mapStations(center),
+    queryFn: async ({ signal }): Promise<MapStations> => {
+      let result: MapStations = { center: center!, stations: [], radiusKm: radiiKm[0] }
+      for (const radiusKm of radiiKm) {
+        result = { center: center!, stations: await getNearbyStations(center!.lat, center!.lon, radiusKm, { signal }), radiusKm }
+        if (hasVisible(result.stations)) break
+      }
+      return result
+    },
+    enabled: center !== null,
+    placeholderData: keepPreviousData,
+    // La disponibilidad de Bicing cambia cada minuto; volver a una zona recién vista no repite la petición
+    staleTime: BICING_REFRESH_MS,
+  })
+}
+
+/** Cada cuánto se refrescan las llegadas del detalle del mapa (`MapViewModel.ARRIVALS_REFRESH_MS`). */
+export const MAP_ARRIVALS_REFRESH_MS = 30_000
+
+/** Resumen de llegadas de todas las líneas de una estación, solo mientras su detalle está abierto. */
+export function useStationArrivals(network: LineNetwork | null, stationId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.stationArrivals(network ?? 'metro', stationId ?? ''),
+    queryFn: ({ signal }) => getArrivals(network!, stationId!, 4, { signal }),
+    enabled: network !== null && !!stationId,
+    refetchInterval: (query) => refreshIntervalAfter(query.state.error, MAP_ARRIVALS_REFRESH_MS),
+    staleTime: 0,
   })
 }
