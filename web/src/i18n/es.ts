@@ -44,7 +44,74 @@ export const es = {
 
   lines: {
     title: 'Líneas', // [lines]
-    comingSoon: 'Aquí verás todas las líneas de Metro, Bus, Tram, Rodalies y FGC.',
+    networksLabel: 'Tipos de transporte disponibles', // [lines_transport_types]
+    filterPlaceholder: 'Buscar (ej: V15, Diagonal…)', // [search_hint_bus]
+    filterLabel: 'Filtrar líneas',
+    noLinesFound: 'No se encontraron líneas', // [no_lines_found]
+    errorTitle: 'Error cargando la línea', // [error_loading_line]
+    errorMessage: 'No hemos podido cargar la información de esta línea o sus estaciones.', // [error_loading_line_desc]
+    unknownNetwork: 'Esta red aún no está disponible en la web.',
+    busGroups: {
+      ORTHOGONAL_H: 'Horizontales (H)', // [bus_group_orthogonal_h]
+      ORTHOGONAL_V: 'Verticales (V)', // [bus_group_orthogonal_v]
+      ORTHOGONAL_D: 'Diagonales (D)', // [bus_group_orthogonal_d]
+      CONVENTIONAL: 'Convencionales', // [bus_group_conventional]
+      NEIGHBOURHOOD: 'Bus de proximidad', // [bus_group_neighbourhood]
+      NITBUS: 'Nitbus', // [bus_group_nitbus]
+      AEROBUS: 'Aerobús', // [bus_group_aerobus]
+      EXPRESS: 'Exprés (X)', // [bus_group_express]
+      SPECIAL: 'Lanzaderas y servicios especiales', // [bus_group_special]
+      AMB_METROBUS: 'Metrobus (AMB)', // [bus_group_amb_metrobus]
+      AMB_INTERURBAN: 'Bus metropolitano (AMB)', // [bus_group_amb_interurban]
+      AMB_URBAN: 'Bus urbano municipal (AMB)', // [bus_group_amb_urban]
+      OTHER: 'Otras', // [bus_group_other]
+    } as Record<string, string>,
+  },
+
+  line: {
+    towards: 'Hacia', // [line_direction_towards]
+    swapDirection: 'Cambiar de sentido', // [cd_swap_direction]
+    stopsCount: (n: number) => (n === 1 ? '1 parada' : `${n} paradas`), // [line_stops_count]
+    alertsCount: (n: number) => (n === 1 ? '1 aviso en la línea' : `${n} avisos en la línea`), // [line_alerts_notices]
+    stationsLabel: 'Paradas de la línea',
+    connections: 'Conexiones', // [connections]
+    stopCancelled: 'Parada anulada', // [alert_title_stop_cancelled]
+    stopMoved: 'Parada trasladada temporalmente', // [alert_title_stop_moved]
+    useAlternative: (alternative: string) => `Usa ${alternative}`, // [stop_notice_use_alternative]
+  },
+
+  station: {
+    title: 'Estación', // [station_title]
+    arrivalsTitle: 'Próximas llegadas', // [station_arrivals_title]
+    allLines: 'Todas', // [routes_filter_all_lines]
+    lineFilterLabel: 'Filtrar por línea',
+    noArrivals: 'No hay rutas disponibles.', // [routes_not_available]
+    notFound: 'No hemos encontrado esta estación.',
+    updatedNow: 'Actualizado ahora mismo', // [station_updated_now]
+    updatedAgo: (age: string) => `Actualizado hace ${age}`, // [station_updated_ago]
+    staleData: (age: string) => `No se ha podido actualizar · datos de hace ${age}`, // [station_stale_data]
+    seconds: (n: number) => `${n} s`, // [duration_seconds_short]
+    minutes: (n: number) => `${n} min`, // [duration_minutes_short]
+    arriving: 'Llegando', // [route_arriving]
+    countdownMinSec: (m: number, s: number) => `${m} min ${s} s`, // [countdown_min_sec]
+    countdownMin: (m: number) => `${m} min`, // [countdown_min]
+    countdownSec: (s: number) => `${s} s`, // [countdown_sec]
+    clock: (time: string) => `${time}h`,
+    platform: (platform: string) => `Vía ${platform}`, // [platform]
+    scheduled: 'Programado', // [status_scheduled]
+    realtime: 'Tiempo real',
+    delay: (minutes: number) => `+${minutes} min`,
+    alertsTitle: 'Avisos',
+    alertsCollapsed: (n: number) => (n === 1 ? '1 aviso' : `${n} avisos`), // [station_alerts_collapsed]
+    alertUntil: (date: string) => `Hasta: ${date}`, // [alert_end_date]
+    occupancy: {
+      EMPTY: 'Vacío', // [occupancy_empty]
+      MANY_SEATS_AVAILABLE: 'Asientos libres', // [occupancy_many_seats]
+      FEW_SEATS_AVAILABLE: 'Pocos asientos', // [occupancy_few_seats]
+      STANDING_ROOM_ONLY: 'De pie', // [occupancy_standing]
+      CRUSHED_STANDING_ROOM_ONLY: 'Lleno', // [occupancy_full]
+      FULL: 'Lleno', // [occupancy_full]
+    } as Record<string, string>,
   },
 
   search: {

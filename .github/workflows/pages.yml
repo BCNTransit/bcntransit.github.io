@@ -36,6 +36,10 @@ jobs:
         working-directory: web
         run: npm run lint
 
+      - name: Test
+        working-directory: web
+        run: npm test
+
       - name: Build web
         working-directory: web
         env:
