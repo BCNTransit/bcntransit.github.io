@@ -7,8 +7,6 @@ import type { LineNetwork } from './api/transport'
 export const paths = {
   map: '/',
   lines: '/lineas',
-  search: '/buscar',
-  planner: '/planificar',
 } as const
 
 /** Patrones de React Router. */
@@ -37,6 +35,4 @@ export const linkTo = {
   },
   /** Estación de Bicing; acepta el id con prefijo ("bicing-62") o sin él. */
   bicing: (stationId: string) => `/bicing/${enc(stationId)}`,
-  /** Buscar, con el texto en la URL para poder volver atrás sin perderlo. */
-  search: (query: string) => (query ? `/buscar?q=${enc(query)}` : '/buscar'),
 }

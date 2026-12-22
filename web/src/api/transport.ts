@@ -20,9 +20,6 @@ export const STATION_NOUN: Record<LineNetwork, 'stations' | 'stops'> = {
   fgc: 'stations',
 }
 
-/** Redes con `/network/stations` (mapa de toda la red); bus no, es demasiado grande. */
-export const NETWORK_MAP_NETWORKS: readonly LineNetwork[] = ['metro', 'tram', 'rodalies', 'fgc']
-
 /** Colores de cada red, los de `TransportType.kt` de la app. */
 export const TRANSPORT_COLORS: Record<TransportType, string> = {
   metro: '#D62E2E',

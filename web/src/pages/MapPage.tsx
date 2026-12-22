@@ -1,79 +1,88 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useNavigate, useSearchParams } from 'react-router'
 import { Map as MapLibreMap, Marker, NavigationControl, setWorkerUrl, type MapMouseEvent } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { useMapStations, type Coords } from '../api/queries'
-import type { NearbyStation } from '../api/types'
-import { MyLocationIcon, RefreshIcon } from '../components/Icons'
+import { useNetworkMap } from '../api/queries'
+import { parseTransportType, TRANSPORT_COLORS, TRANSPORT_NAMES } from '../api/transport'
+import { MyLocationIcon } from '../components/Icons'
 import { config } from '../config'
 import { useIsDarkMode } from '../hooks/useColorScheme'
 import { useGeolocation } from '../hooks/useGeolocation'
 import { t } from '../i18n'
 import { describeError } from '../lib/errorMessages'
+import { STATION_TYPE_COLORS } from '../lib/stationTypes'
 import {
-  AUTO_SEARCH_IDLE_MS,
-  DEFAULT_RADIUS_KM,
-  distanceMeters,
-  isTooFarOut,
-  isVisible,
-  loadHiddenTypes,
-  loupeRadiusPx,
-  MAP_FILTER_COLORS,
-  MAP_FILTER_NAMES,
-  MAP_FILTER_TYPES,
-  mapFilterTypeOf,
-  radiusExpansionsFrom,
-  saveHiddenTypes,
-  shouldSearch,
-  stationKey,
-  type MapFilterType,
+  boundsOf,
+  isMapNetwork,
+  loadHiddenNetworks,
+  MAP_NETWORKS,
+  pinnedPlaceOf,
+  saveHiddenNetworks,
+  type MapNetwork,
+  type PinnedPlace,
 } from '../lib/map'
-import { formatDistance } from '../lib/search'
-import { StationSheet } from './map/StationSheet'
+import { linkTo } from '../routes'
+import { LinePanel, PlacePanel, StationPanel } from './map/MapPanel'
+import { MapSearch, type SearchPick } from './map/MapSearch'
 import {
-  installStationLayers,
-  setSearchRadius,
-  setSearchRadiusVisible,
+  installNetworkLayers,
+  LINE_LAYERS,
+  setHighlightedLine,
+  setNetworkData,
   setSelectedStation,
-  setStations,
   STATION_LAYERS,
-} from './map/stationLayers'
+} from './map/networkLayers'
 
 // MapLibre busca su worker junto a su propio módulo, que Vite renombra al empaquetar
 setWorkerUrl(workerUrl)
 
-const SEARCH_RADII_KM = [DEFAULT_RADIUS_KM, ...radiusExpansionsFrom(DEFAULT_RADIUS_KM)]
-/** Zoom inicial y mínimo al centrar en el usuario: se ve el radio de búsqueda entero. */
-const USER_ZOOM = config.mapZoom
-/** Margen (px) alrededor del toque: las paradas de bus son puntos pequeños. */
-const TAP_TOLERANCE_PX = 6
+/** Zoom mínimo: con 7 cabe toda la red de Rodalies; más lejos no aporta nada. */
+const MIN_ZOOM = 7
+/** Zoom al centrar en el usuario o en una estación que no se ve. */
+const CLOSE_ZOOM = 14
+/** Zoom al ir a un resultado del buscador: la estación y sus calles. */
+const FOCUS_ZOOM = 15
+/** Margen (px) alrededor del toque: las estaciones son puntos pequeños y los trazados, finos. */
+const STATION_TAP_PX = 8
+const LINE_TAP_PX = 5
+/** Desde aquí el panel va a la izquierda (mismo corte que el CSS); por debajo, abajo. */
+const WIDE_QUERY = '(min-width: 840px)'
 
-const DEFAULT_CENTER: Coords = { lat: config.mapCenter.lat, lon: config.mapCenter.lng }
+/** Parámetros de la URL: la estación abierta y la línea resaltada, para compartir y volver atrás. */
+const STATION_PARAM = 'estacion'
+const LINE_PARAM = 'linea'
 
-/** ~10 m: la misma clave de caché aunque el centro se mueva unos píxeles. */
-const roundCoords = ({ lat, lon }: Coords): Coords => ({ lat: Math.round(lat * 10_000) / 10_000, lon: Math.round(lon * 10_000) / 10_000 })
-
-const sameCoords = (a: Coords, b: Coords) => a.lat === b.lat && a.lon === b.lon
-
-interface SearchArea {
-  center: Coords
-  /** Avisar si hubo que ampliar el radio: no tras mover el mapa (salta en cada parada y el círculo ya lo enseña). */
-  announce: boolean
-}
-
-/** Dónde estaba el mapa al salir de la pestaña, para volver al mismo sitio. */
-let lastView: { center: Coords; zoom: number; search: SearchArea } | null = null
+/** Dónde estaba el mapa al salir de la pestaña, y la chincheta del buscador, para volver igual. */
+let lastView: { center: [number, number]; zoom: number } | null = null
+let lastPin: PinnedPlace | null = null
 
 /**
- * Inicio: estaciones alrededor del centro del mapa (o del usuario) con un radio de búsqueda. Al mover
- * el mapa y pararlo se busca en la nueva zona; al tocar una estación se abre su ficha.
+ * Márgenes de la parte del mapa que no tapan el buscador, los chips ni el panel: a la izquierda
+ * en pantallas anchas y abajo (hasta un 55 % de alto) en móvil.
+ */
+function uncoveredPadding(map: MapLibreMap) {
+  const height = map.getContainer().clientHeight
+  return window.matchMedia(WIDE_QUERY).matches
+    ? { top: 80, right: 72, bottom: 48, left: 430 }
+    : { top: 128, right: 24, bottom: Math.round(height * 0.55), left: 24 }
+}
+
+/** Lleva un punto al centro de la parte libre del mapa (no al del mapa, que puede tapar el panel). */
+function focusOn(map: MapLibreMap, lngLat: [number, number], zoom = map.getZoom()) {
+  const padding = uncoveredPadding(map)
+  map.easeTo({ center: lngLat, offset: [(padding.left - padding.right) / 2, (padding.top - padding.bottom) / 2], zoom })
+}
+
+type ParamChange = Partial<Record<typeof STATION_PARAM | typeof LINE_PARAM, string | null>>
+
+/**
+ * Inicio: la red de metro, FGC, Rodalies y tram entera, con sus líneas y estaciones. Tocar una
+ * estación abre su panel con las próximas llegadas; tocar una línea la resalta.
  */
 export default function MapPage() {
   const containerRef = useRef<HTMLDivElement>(null)
-  const loupeRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
-  // Movimientos de cámara de la propia web (centrar en el usuario): no buscan ni enseñan la lupa
-  const centerMapRef = useRef<(center: Coords) => void>(() => {})
   const isDark = useIsDarkMode()
   const styleUrl = isDark ? config.mapStyles.dark : config.mapStyles.light
   // El estilo con el que se creó el mapa: los cambios posteriores van por setStyle
@@ -82,39 +91,70 @@ export default function MapPage() {
   // Cambia cada vez que se carga un estilo: hay que volver a pintar las capas propias
   const [styleVersion, setStyleVersion] = useState(0)
 
+  const navigate = useNavigate()
+  const [hidden, setHidden] = useState(loadHiddenNetworks)
+  // Parada de bus o Bicing elegida en el buscador (no están en el mapa: van con chincheta)
+  const [pin, setPin] = useState<PinnedPlace | null>(lastPin)
+  useEffect(() => {
+    lastPin = pin
+  }, [pin])
+  const visibleNetworks = useMemo(() => MAP_NETWORKS.filter((network) => !hidden.has(network)), [hidden])
+  const network = useNetworkMap(visibleNetworks)
+  const linesById = useMemo(() => new Map(network.lines.map((line) => [line.id, line])), [network.lines])
+  const stationsById = useMemo(() => new Map(network.stations.map((station) => [station.id, station])), [network.stations])
+
+  const [params, setParams] = useSearchParams()
+  const selectedStation = stationsById.get(params.get(STATION_PARAM) ?? '') ?? null
+  const highlightedLine = linesById.get(params.get(LINE_PARAM) ?? '') ?? null
+  const highlightedLineId = highlightedLine?.id ?? null
+
+  const updateParams = useCallback(
+    (change: ParamChange) => {
+      setParams(
+        (current) => {
+          const next = new URLSearchParams(current)
+          for (const [key, value] of Object.entries(change)) {
+            if (value) next.set(key, value)
+            else next.delete(key)
+          }
+          return next
+        },
+        { replace: true },
+      )
+    },
+    [setParams],
+  )
+
   const location = useGeolocation()
   const userCoords = location.status === 'ready' ? location.coords : null
   const [locateRequested, setLocateRequested] = useState(false)
-  // Mientras sea true, el mapa se centra en el usuario cuando llega su ubicación
-  const [followUser, setFollowUser] = useState(lastView === null)
-
-  const [hiddenTypes, setHiddenTypes] = useState(loadHiddenTypes)
-  const [search, setSearch] = useState<SearchArea>(() => lastView?.search ?? { center: userCoords ?? DEFAULT_CENTER, announce: true })
-  const [tooFarOut, setTooFarOut] = useState(false)
-  const [selected, setSelected] = useState<NearbyStation | null>(null)
-
-  // Llega (o cambia) la ubicación: si se sigue al usuario, se busca a su alrededor
-  const [seenUserCoords, setSeenUserCoords] = useState(userCoords)
-  if (userCoords !== seenUserCoords) {
-    setSeenUserCoords(userCoords)
-    if (userCoords && followUser && !sameCoords(search.center, userCoords)) setSearch({ center: userCoords, announce: true })
-  }
-
-  const hasVisible = (stations: NearbyStation[]) => stations.some((station) => isVisible(station, hiddenTypes))
-  const query = useMapStations(search.center, SEARCH_RADII_KM, hasVisible)
-  const data = query.data
-  const visibleStations = useMemo(() => (data?.stations ?? []).filter((station) => isVisible(station, hiddenTypes)), [data, hiddenTypes])
-  const selectedKey = selected ? stationKey(selected) : null
+  // Cada toque en "Centrar" suma uno; se centra cuando haya ubicación
+  const [centerRequest, setCenterRequest] = useState(0)
 
   // Lo que necesitan los manejadores de MapLibre, que se registran una sola vez
-  const stationsRef = useRef(new Map<string, NearbyStation>())
-  const searchRef = useRef(search)
+  const handlersRef = useRef<{ station: (id: string) => void; line: (id: string) => void; background: () => void }>({
+    station: () => {},
+    line: () => {},
+    background: () => {},
+  })
   useEffect(() => {
-    stationsRef.current = new Map(visibleStations.map((station) => [stationKey(station), station]))
-  }, [visibleStations])
-  useEffect(() => {
-    searchRef.current = search
-  }, [search])
+    handlersRef.current = {
+      station: (id) => {
+        setPin(null)
+        updateParams({ [STATION_PARAM]: id })
+      },
+      // Tocar la línea ya resaltada la quita; tocar otra la cambia (y cierra la estación)
+      line: (id) => {
+        setPin(null)
+        updateParams({ [LINE_PARAM]: id === highlightedLineId ? null : id, [STATION_PARAM]: null })
+      },
+      // Fuera de todo: primero se cierra lo abierto (chincheta o estación); si no hay, se quita el resaltado
+      background: () => {
+        if (pin) setPin(null)
+        else updateParams(selectedStation ? { [STATION_PARAM]: null } : { [LINE_PARAM]: null })
+      },
+    }
+  })
   useEffect(() => {
     isDarkRef.current = isDark
   }, [isDark])
@@ -125,103 +165,73 @@ export default function MapPage() {
     const map = new MapLibreMap({
       container: containerRef.current,
       style: initialStyleRef.current,
-      center: lastView ? [lastView.center.lon, lastView.center.lat] : [config.mapCenter.lng, config.mapCenter.lat],
-      // Cerca: a zoom 13 el radio de 500 m es un punto
-      zoom: lastView?.zoom ?? USER_ZOOM,
+      center: lastView?.center ?? [config.mapCenter.lng, config.mapCenter.lat],
+      zoom: lastView?.zoom ?? config.mapZoom,
+      minZoom: MIN_ZOOM,
+      // Un plano: girar e inclinar solo despista
+      dragRotate: false,
+      pitchWithRotate: false,
+      touchPitch: false,
       attributionControl: { compact: true },
     })
+    map.touchZoomRotate.disableRotation()
     map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right')
     mapRef.current = map
 
     map.on('style.load', () => {
-      installStationLayers(map, isDarkRef.current)
+      installNetworkLayers(map, isDarkRef.current)
       setStyleVersion((version) => version + 1)
     })
 
-    // Toque: la estación más cercana bajo el dedo, o cerrar la ficha si no hay ninguna
-    map.on('click', (event: MapMouseEvent) => {
-      const layers = STATION_LAYERS.filter((layer) => map.getLayer(layer))
+    const near = (event: MapMouseEvent, px: number, layers: readonly string[]) => {
+      const present = layers.filter((layer) => map.getLayer(layer))
+      if (present.length === 0) return []
       const { x, y } = event.point
-      const features = layers.length
-        ? map.queryRenderedFeatures(
-            [
-              [x - TAP_TOLERANCE_PX, y - TAP_TOLERANCE_PX],
-              [x + TAP_TOLERANCE_PX, y + TAP_TOLERANCE_PX],
-            ],
-            { layers },
-          )
-        : []
-      const key = features[0]?.properties?.key as string | undefined
-      setSelected((key && stationsRef.current.get(key)) || null)
-    })
-    for (const layer of STATION_LAYERS) {
-      map.on('mouseenter', layer, () => (map.getCanvas().style.cursor = 'pointer'))
-      map.on('mouseleave', layer, () => (map.getCanvas().style.cursor = ''))
+      return map.queryRenderedFeatures(
+        [
+          [x - px, y - px],
+          [x + px, y + px],
+        ],
+        { layers: present },
+      )
     }
 
-    // Búsqueda automática: mientras el usuario mueve el mapa, la lupa sigue el centro; al pararlo, se
-    // busca en la nueva zona si se ha movido lo bastante. Los movimientos de la app (centrar) no cuentan.
-    // No vale mirar `originalEvent`: el zoom con rueda o con los botones acaba sin él
-    let appMoving = false
-    let userMoving = false
-    centerMapRef.current = ({ lat, lon }) => {
-      appMoving = true
-      map.easeTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), USER_ZOOM) })
+    // De las estaciones bajo el dedo, la más cercana: alejado, las vecinas caben en el mismo margen
+    const nearestStation = (event: MapMouseEvent): string | undefined => {
+      let best: { id: string; distance: number } | undefined
+      for (const feature of near(event, STATION_TAP_PX, STATION_LAYERS)) {
+        if (feature.geometry.type !== 'Point') continue
+        const [lng, lat] = feature.geometry.coordinates
+        const distance = map.project([lng, lat]).dist(event.point)
+        if (!best || distance < best.distance) best = { id: feature.properties?.id as string, distance }
+      }
+      return best?.id
     }
-    // Cualquier gesto interrumpe el movimiento de la app y pasa a ser del usuario
-    for (const input of ['mousedown', 'touchstart', 'wheel'] as const) {
-      map.on(input, () => {
-        appMoving = false
-      })
-    }
-    let searchTimer: ReturnType<typeof setTimeout> | undefined
-    const updateLoupe = () => {
-      const loupe = loupeRef.current
-      if (!loupe) return
-      const diameter = 2 * loupeRadiusPx(DEFAULT_RADIUS_KM, map.getCenter().lat, map.getZoom())
-      loupe.style.width = loupe.style.height = `${diameter}px`
-    }
-    const showLoupe = (visible: boolean) => {
-      loupeRef.current?.classList.toggle('map__loupe--visible', visible)
-      setSearchRadiusVisible(map, !visible)
-    }
-    map.on('movestart', () => {
-      if (appMoving) return
-      userMoving = true
-      clearTimeout(searchTimer)
-      updateLoupe()
-      showLoupe(true)
+
+    map.on('click', (event) => {
+      const stationId = nearestStation(event)
+      if (stationId) return handlersRef.current.station(stationId)
+      const lineId = near(event, LINE_TAP_PX, LINE_LAYERS)[0]?.properties?.id as string | undefined
+      if (lineId) return handlersRef.current.line(lineId)
+      handlersRef.current.background()
     })
-    map.on('move', () => {
-      if (userMoving) updateLoupe()
-    })
-    map.on('moveend', () => {
-      const { lat, lng } = map.getCenter()
-      const zoom = map.getZoom()
-      setTooFarOut(isTooFarOut(DEFAULT_RADIUS_KM, lat, zoom))
-      if (appMoving) {
-        appMoving = false
+
+    // Ratón: mano sobre lo que se puede tocar y, en los trazados, qué líneas pasan por ahí
+    map.on('mousemove', (event) => {
+      const canvas = map.getCanvas()
+      if (near(event, STATION_TAP_PX, STATION_LAYERS).length > 0) {
+        canvas.style.cursor = 'pointer'
+        canvas.title = ''
         return
       }
-      if (!userMoving) return
-      userMoving = false
-      searchTimer = setTimeout(() => {
-        const center = roundCoords({ lat, lon: lng })
-        const moved = distanceMeters(searchRef.current.center, center)
-        if (shouldSearch(moved, DEFAULT_RADIUS_KM, lat, zoom)) {
-          setFollowUser(false)
-          // El círculo salta ya a la nueva zona; el radio definitivo llega con los datos
-          setSearchRadius(map, center, DEFAULT_RADIUS_KM)
-          setSearch({ center, announce: false })
-        }
-        showLoupe(false)
-      }, AUTO_SEARCH_IDLE_MS)
+      const names = [...new Set(near(event, LINE_TAP_PX, LINE_LAYERS).map((feature) => feature.properties?.name as string))]
+      canvas.style.cursor = names.length > 0 ? 'pointer' : ''
+      canvas.title = names.join(' · ')
     })
 
     return () => {
-      clearTimeout(searchTimer)
       const center = map.getCenter()
-      lastView = { center: { lat: center.lat, lon: center.lng }, zoom: map.getZoom(), search: searchRef.current }
+      lastView = { center: [center.lng, center.lat], zoom: map.getZoom() }
       mapRef.current = null
       map.remove()
     }
@@ -240,22 +250,95 @@ export default function MapPage() {
   useEffect(() => {
     const map = mapRef.current
     if (!map || styleVersion === 0) return
-    setStations(map, visibleStations, t.bicing.compact)
-  }, [styleVersion, visibleStations])
+    setNetworkData(map, network.lines, network.stations)
+  }, [styleVersion, network.lines, network.stations])
 
   useEffect(() => {
     const map = mapRef.current
     if (!map || styleVersion === 0) return
-    setSelectedStation(map, selectedKey)
-  }, [styleVersion, selectedKey])
+    setHighlightedLine(map, highlightedLineId)
+  }, [styleVersion, highlightedLineId])
 
-  const sameArea = data && sameCoords(data.center, search.center)
-  const radiusKm = sameArea ? data.radiusKm : DEFAULT_RADIUS_KM
+  const selectedStationId = selectedStation?.id ?? null
   useEffect(() => {
     const map = mapRef.current
     if (!map || styleVersion === 0) return
-    setSearchRadius(map, search.center, radiusKm)
-  }, [styleVersion, search.center, radiusKm])
+    setSelectedStation(map, selectedStationId)
+  }, [styleVersion, selectedStationId])
+
+  // --- Cámara ---
+  // Al resaltar una línea se encuadra entera, dejando sitio al panel. Una vez por línea: no al
+  // ocultar otra red ni al cambiar de tema
+  const framedLineRef = useRef<string | null>(null)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !highlightedLine) {
+      framedLineRef.current = null
+      return
+    }
+    if (framedLineRef.current === highlightedLine.id) return
+    framedLineRef.current = highlightedLine.id
+    const bounds = boundsOf(highlightedLine.path)
+    if (!bounds) return
+    map.fitBounds(bounds, { padding: uncoveredPadding(map), maxZoom: CLOSE_ZOOM })
+  }, [highlightedLine])
+
+  // La estación abierta tiene que verse: si queda bajo el panel o fuera de la vista (se ha abierto
+  // desde un enlace), se lleva a la parte libre del mapa. Si viene del buscador, se va a ella
+  const shownStationRef = useRef<string | null>(null)
+  // Estación elegida en el buscador que aún no está en el mapa (su red se estaba cargando)
+  const focusStationRef = useRef<string | null>(null)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!selectedStation) {
+      shownStationRef.current = null
+      return
+    }
+    if (!map) return
+    const lngLat: [number, number] = [selectedStation.lng, selectedStation.lat]
+    if (focusStationRef.current === selectedStation.id) {
+      focusStationRef.current = null
+      shownStationRef.current = selectedStation.id
+      focusOn(map, lngLat, Math.max(map.getZoom(), FOCUS_ZOOM))
+      return
+    }
+    if (shownStationRef.current === selectedStation.id) return
+    shownStationRef.current = selectedStation.id
+    const padding = uncoveredPadding(map)
+    const { clientWidth: width, clientHeight: height } = map.getContainer()
+    const point = map.project(lngLat)
+    const visible =
+      point.x >= padding.left && point.x <= width - padding.right && point.y >= padding.top && point.y <= height - padding.bottom
+    if (visible) return
+    focusOn(map, lngLat, map.getBounds().contains(lngLat) ? map.getZoom() : Math.max(map.getZoom(), CLOSE_ZOOM))
+  }, [selectedStation])
+
+  // Chincheta del resultado del buscador que no es de las redes del mapa
+  const pinMarkerRef = useRef<Marker | null>(null)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+    if (!pin) {
+      pinMarkerRef.current?.remove()
+      return
+    }
+    if (!pinMarkerRef.current) {
+      const element = document.createElement('div')
+      element.className = 'map-pin'
+      element.setAttribute('role', 'img')
+      pinMarkerRef.current = new Marker({ element, anchor: 'bottom' })
+    }
+    const element = pinMarkerRef.current.getElement()
+    element.style.setProperty('--pin-color', STATION_TYPE_COLORS[pin.type])
+    element.setAttribute('aria-label', `${t.map.searchedPlace}: ${pin.name}`)
+    pinMarkerRef.current.setLngLat([pin.lng, pin.lat]).addTo(map)
+  }, [pin])
+  useEffect(
+    () => () => {
+      pinMarkerRef.current?.remove()
+    },
+    [],
+  )
 
   // --- Ubicación del usuario ---
   const userMarkerRef = useRef<Marker | null>(null)
@@ -271,12 +354,6 @@ export default function MapPage() {
     }
     userMarkerRef.current.setLngLat([userCoords.lon, userCoords.lat]).addTo(map)
   }, [userCoords])
-
-  useEffect(() => {
-    const map = mapRef.current
-    if (!map || !userCoords || !followUser) return
-    centerMapRef.current(userCoords)
-  }, [userCoords, followUser])
   useEffect(
     () => () => {
       userMarkerRef.current?.remove()
@@ -284,37 +361,102 @@ export default function MapPage() {
     [],
   )
 
-  const centerOnUser = useCallback(() => {
-    setFollowUser(true)
-    setLocateRequested(true)
-    if (!userCoords) {
-      location.request()
-      return
-    }
-    centerMapRef.current(userCoords)
-    setSearch((current) => (sameCoords(current.center, userCoords) ? current : { center: userCoords, announce: true }))
-  }, [location, userCoords])
+  const centeredRequestRef = useRef(0)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !userCoords || centerRequest === 0 || centeredRequestRef.current === centerRequest) return
+    centeredRequestRef.current = centerRequest
+    map.easeTo({ center: [userCoords.lon, userCoords.lat], zoom: Math.max(map.getZoom(), CLOSE_ZOOM) })
+  }, [centerRequest, userCoords])
 
-  const toggleType = (type: MapFilterType) => {
-    const next = new Set(hiddenTypes)
-    if (next.has(type)) next.delete(type)
-    else next.add(type)
-    setHiddenTypes(next)
-    saveHiddenTypes(next)
-    if (selected && mapFilterTypeOf(selected) === type) setSelected(null)
+  const centerOnUser = () => {
+    setLocateRequested(true)
+    setCenterRequest((request) => request + 1)
+    if (!userCoords) location.request()
   }
 
-  const closeSheet = useCallback(() => setSelected(null), [])
+  const updateHidden = (next: Set<MapNetwork>) => {
+    setHidden(next)
+    saveHiddenNetworks(next)
+  }
 
-  // --- Estado de la búsqueda (un aviso cada vez, el más importante) ---
-  const settled = data && !query.isPlaceholderData
+  const toggleNetwork = (toggled: MapNetwork) => {
+    const next = new Set(hidden)
+    if (next.has(toggled)) next.delete(toggled)
+    else next.add(toggled)
+    updateHidden(next)
+    // Lo abierto de una red que se oculta se cierra
+    updateParams({
+      [STATION_PARAM]: selectedStation?.network === toggled ? null : selectedStation?.id,
+      [LINE_PARAM]: highlightedLine?.network === toggled ? null : highlightedLine?.id,
+    })
+  }
+
+  /** Una red oculta con los chips vuelve a verse si se busca algo suyo. */
+  const showNetwork = (shown: MapNetwork) => {
+    if (!hidden.has(shown)) return
+    const next = new Set(hidden)
+    next.delete(shown)
+    updateHidden(next)
+  }
+
+  // --- Buscador ---
+  const onSearchPick = (pick: SearchPick) => {
+    const map = mapRef.current
+    if (pick.kind === 'line') {
+      const lineNetwork = parseTransportType(pick.line.transport_type)
+      // Bus no está en el mapa: a su página
+      if (!isMapNetwork(lineNetwork)) return navigate(linkTo.line(pick.line.id))
+      setPin(null)
+      showNetwork(lineNetwork)
+      framedLineRef.current = null
+      updateParams({ [LINE_PARAM]: pick.line.id, [STATION_PARAM]: null })
+      return
+    }
+
+    const { result } = pick
+    const place = pinnedPlaceOf(result)
+    if (place) {
+      setPin(place)
+      updateParams({ [STATION_PARAM]: null, [LINE_PARAM]: null })
+      if (map) focusOn(map, [place.lng, place.lat], Math.max(map.getZoom(), FOCUS_ZOOM))
+      return
+    }
+
+    const stationNetwork = parseTransportType(result.type)
+    const id = result.physical_station_id
+    if (!isMapNetwork(stationNetwork)) return
+    const loaded = network.stations.some((station) => station.network === stationNetwork)
+    // Una estación que el mapa no tiene (no debería pasar): su ficha
+    if (loaded && !stationsById.has(id)) {
+      return navigate(linkTo.station(id, { lineId: result.line_id, code: result.station_external_code }))
+    }
+    setPin(null)
+    showNetwork(stationNetwork)
+    const station = stationsById.get(id)
+    if (map && station && selectedStation?.id === id) {
+      // Ya estaba abierta: la URL no cambia, así que se va a ella aquí
+      focusOn(map, [station.lng, station.lat], Math.max(map.getZoom(), FOCUS_ZOOM))
+    } else {
+      focusStationRef.current = id
+    }
+    updateParams({ [STATION_PARAM]: id, [LINE_PARAM]: null })
+  }
+
+  const closePin = useCallback(() => setPin(null), [])
+  const selectStation = useCallback((stationId: string) => updateParams({ [STATION_PARAM]: stationId }), [updateParams])
+  const closeStation = useCallback(() => updateParams({ [STATION_PARAM]: null }), [updateParams])
+  const closeLine = useCallback(() => updateParams({ [LINE_PARAM]: null }), [updateParams])
+  const toggleHighlight = useCallback(
+    (lineId: string) => updateParams({ [LINE_PARAM]: lineId === highlightedLineId ? null : lineId }),
+    [updateParams, highlightedLineId],
+  )
+
   let notice: string | null = null
   if (locateRequested && location.status === 'unavailable') notice = t.map.locationUnavailable
-  else if (tooFarOut) notice = t.map.zoomInToSearch
-  else if (query.isError) notice = describeError(query.error, undefined, t.map.stationsError).message
-  else if (settled && visibleStations.length === 0) notice = t.map.noNearbyStations
-  else if (settled && search.announce && data.radiusKm > DEFAULT_RADIUS_KM) {
-    notice = t.map.radiusExpanded(formatDistance(DEFAULT_RADIUS_KM), formatDistance(data.radiusKm))
+  else if (network.failed.length > 0) {
+    const names = network.failed.map((failed) => TRANSPORT_NAMES[failed]).join(', ')
+    notice = `${t.map.networkError(names)} ${describeError(network.error, undefined, '').message}`.trim()
   }
 
   return (
@@ -323,48 +465,44 @@ export default function MapPage() {
       {/* El contenedor de MapLibre va dentro: su CSS le fija position: relative */}
       <div className="map" role="region" aria-label={t.map.ariaLabel}>
         <div ref={containerRef} className="map__canvas" />
-        <div ref={loupeRef} className="map__loupe" aria-hidden="true" />
 
         <div className="map__top">
-          <div className="map-chips" role="group" aria-label={t.map.filtersLabel}>
-            {MAP_FILTER_TYPES.map((type) => (
-              <button
-                key={type}
-                type="button"
-                className="chip map-chip"
-                aria-pressed={!hiddenTypes.has(type)}
-                onClick={() => toggleType(type)}
-                style={{ '--chip-color': MAP_FILTER_COLORS[type] } as CSSProperties}
-              >
-                <span className="chip__dot" aria-hidden="true" />
-                {MAP_FILTER_NAMES[type]}
-              </button>
-            ))}
+          <div className="map__bar">
+            <MapSearch coords={userCoords} onPick={onSearchPick} />
+            <div className="map-chips" role="group" aria-label={t.map.filtersLabel}>
+              {MAP_NETWORKS.map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  className="chip map-chip"
+                  aria-pressed={!hidden.has(type)}
+                  onClick={() => toggleNetwork(type)}
+                  style={{ '--chip-color': TRANSPORT_COLORS[type] } as CSSProperties}
+                >
+                  <span className="chip__dot" aria-hidden="true" />
+                  {TRANSPORT_NAMES[type]}
+                </button>
+              ))}
+            </div>
           </div>
-          {query.isFetching && data && <div className="map__progress" role="progressbar" aria-label={t.map.loadingStations} />}
+          {network.isPending && (
+            <p className="map__notice" role="status">
+              {t.map.loadingNetwork}
+            </p>
+          )}
           {notice && (
             <p className="map__notice" role="status">
               {notice}
-            </p>
-          )}
-          {query.isPending && !tooFarOut && (
-            <p className="map__notice" role="status">
-              {t.map.loadingStations}
+              {network.failed.length > 0 && !(locateRequested && location.status === 'unavailable') && (
+                <button type="button" className="map__notice-action" onClick={network.retry}>
+                  {t.common.retry}
+                </button>
+              )}
             </p>
           )}
         </div>
 
         <div className="map__fabs">
-          <button
-            type="button"
-            className="map-fab"
-            onClick={() => query.refetch()}
-            aria-label={t.map.refresh}
-            title={t.map.refresh}
-            disabled={query.isFetching}
-          >
-            <RefreshIcon size={22} />
-          </button>
           <button
             type="button"
             className="map-fab"
@@ -377,7 +515,22 @@ export default function MapPage() {
           </button>
         </div>
 
-        {selected && <StationSheet key={selectedKey} station={selected} onClose={closeSheet} />}
+        {pin ? (
+          <PlacePanel key={pin.id} place={pin} onClose={closePin} />
+        ) : selectedStation ? (
+          <StationPanel
+            key={selectedStation.id}
+            station={selectedStation}
+            stations={network.stations}
+            linesById={linesById}
+            highlightedLineId={highlightedLineId}
+            onHighlightLine={toggleHighlight}
+            onSelectStation={selectStation}
+            onClose={closeStation}
+          />
+        ) : (
+          highlightedLine && <LinePanel key={highlightedLine.id} line={highlightedLine} onClose={closeLine} />
+        )}
       </div>
     </>
   )

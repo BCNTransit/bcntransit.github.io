@@ -10,7 +10,7 @@ export const config = {
     light: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
     dark: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
   },
-  /** Centro y zoom iniciales del mapa: Plaça de Catalunya. */
+  /** Centro y zoom iniciales del mapa: Plaça de Catalunya, con Barcelona y su área a la vista. */
   mapCenter: { lng: 2.17, lat: 41.387 },
-  mapZoom: 15,
+  mapZoom: 12,
 } as const
