@@ -12,7 +12,6 @@ export const es = {
     label: 'Navegación principal',
     map: 'Mapa', // [menu_map]
     lines: 'Líneas', // [menu_lines]
-    search: 'Buscar', // [menu_search]
   },
 
   common: {
@@ -53,6 +52,9 @@ export const es = {
     connectionsTitle: 'Conexiones', // [connections]
     openStation: 'Ver estación',
     openLine: 'Ver paradas', // [network_map_view_stops]
+    openStop: 'Ver parada',
+    bicingDetails: 'Ver detalle',
+    searchedPlace: 'Resultado de la búsqueda',
     lineHasAlerts: 'Esta línea tiene avisos. Los verás en sus paradas.',
     noLinePath: 'No tenemos el recorrido de esta línea: solo se ven sus estaciones.',
   },
@@ -130,9 +132,10 @@ export const es = {
   },
 
   search: {
-    title: 'Buscar', // [menu_search]
-    placeholder: 'Estación, parada, línea o código', // [search_placeholder]
-    hint: 'Busca por estación, parada, línea (V15, R2…) o código de parada.', // [search_hint]
+    placeholder: 'Busca estación, parada, línea o código', // [search_placeholder]
+    label: 'Buscar en el mapa',
+    resultsLabel: 'Resultados de la búsqueda',
+    shortcutHint: 'Pulsa / para buscar',
     clear: 'Borrar búsqueda',
     error: 'No hemos podido buscar. Revisa la conexión e inténtalo de nuevo.', // [search_error]
     noResults: 'No hemos encontrado estaciones con ese nombre.', // [search_no_results]
@@ -140,17 +143,6 @@ export const es = {
     sectionStations: 'Estaciones y paradas', // [search_section_stations]
     stopCode: (code: string) => `Código ${code}`, // [search_stop_code]
     moreLines: (n: number) => `+${n}`, // [search_more_lines]
-    browseTitle: 'Explorar por red', // [search_browse_title]
-    linesAndStations: (network: string) => `Ver líneas y estaciones de ${network}`, // [lines_and_stations]
-    linesAndStops: (network: string) => `Ver líneas y paradas de ${network}`, // [lines_and_stops]
-    nearbyTitle: 'Cerca de ti', // [search_nearby_title]
-    nearbyEmpty: 'No hay paradas a menos de 500 m', // [search_nearby_empty]
-    nearbyError: 'No se han podido cargar las paradas cercanas', // [search_nearby_error]
-    nearbyOtherLines: (lines: string) => `También ${lines}`, // [search_nearby_other_lines]
-    nearbyAsk: 'Mira qué pasa por las paradas que tienes al lado.',
-    nearbyUseLocation: 'Usar mi ubicación',
-    nearbyLocating: 'Buscando tu ubicación…',
-    nearbyUnavailable: 'No hemos podido saber dónde estás. Revisa el permiso de ubicación del navegador.',
   },
 
   bicing: {

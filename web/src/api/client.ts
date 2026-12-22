@@ -16,7 +16,6 @@ import type {
   BicingStation,
   Line,
   LineRoute,
-  NearbyStation,
   NetworkStation,
   Station,
   StationElevators,
@@ -191,21 +190,6 @@ export async function searchStations({ name, lat, lon, groupStations }: SearchPa
 export async function searchLines(q: string, options?: RequestOptions): Promise<Line[]> {
   const lines = await get<Line[]>('/results/search/lines', { q }, options)
   return onlyKnownNetworks(lines, (line) => line.transport_type)
-}
-
-/** "Cerca de ti": pocas estaciones variadas, ya elegidas y ordenadas por el backend. */
-export async function getNearbyHighlights(
-  lat: number,
-  lon: number,
-  { limit, includeDepartures }: { limit?: number; includeDepartures?: boolean } = {},
-  options?: RequestOptions,
-): Promise<NearbyStation[]> {
-  const stations = await get<NearbyStation[]>(
-    '/results/near/highlights',
-    { lat, lon, limit, include_departures: includeDepartures },
-    options,
-  )
-  return onlyKnownNetworks(stations, (station) => station.type)
 }
 
 /** Resumen de próximas llegadas de todas las líneas de una estación (detalle del mapa). */

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef } from 'react'
-import { Outlet, Route, Routes, useLocation } from 'react-router'
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
 import { AppBanner } from './components/AppBanner'
 import { NavBar } from './components/NavBar'
 import { t } from './i18n'
@@ -10,7 +10,6 @@ const MapPage = lazy(() => import('./pages/MapPage'))
 const LinesPage = lazy(() => import('./pages/LinesPage'))
 const LineDetailPage = lazy(() => import('./pages/LineDetailPage'))
 const StationPage = lazy(() => import('./pages/StationPage'))
-const SearchPage = lazy(() => import('./pages/SearchPage'))
 const BicingStationPage = lazy(() => import('./pages/BicingStationPage'))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
 
@@ -46,7 +45,8 @@ export default function App() {
         <Route path={patterns.networkLines} element={<LinesPage />} />
         <Route path={patterns.line} element={<LineDetailPage />} />
         <Route path={patterns.station} element={<StationPage />} />
-        <Route path={paths.search} element={<SearchPage />} />
+        {/* La pestaña Buscar ya no existe: el buscador está en el mapa */}
+        <Route path="/buscar" element={<Navigate to={paths.map} replace />} />
         <Route path={patterns.bicing} element={<BicingStationPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

@@ -1,14 +1,16 @@
 /**
- * Lógica pura de la pestaña Buscar, la de la app: `StationSearchViewModel.kt`, `NearbyDepartures.kt`,
+ * Lógica pura del buscador del mapa y de Bicing, la de la app: `StationSearchViewModel.kt`,
  * `SearchTopBar.kt` y `BicingSheetLogic.kt`.
  */
 import { parseTransportType } from '../api/transport'
-import type { ArrivalRoute, ArrivalTrip, BicingStation, NearbyStation, NearbyStationLine, StationSearchResult } from '../api/types'
+import type { BicingStation, StationSearchResult } from '../api/types'
 
 /** Con una letra sería ruido. */
 export const MIN_SEARCH_CHARS = 2
 export const SEARCH_DEBOUNCE_MS = 300
-export const MAX_STATION_RESULTS = 50
+/** Resultados que caben en el desplegable sin que haga falta más. */
+export const MAX_STATION_RESULTS = 25
+export const MAX_LINE_RESULTS = 6
 
 /** Texto listo para buscar, o null si es demasiado corto. */
 export function searchableQuery(text: string): string | null {
@@ -25,32 +27,6 @@ export function formatDistance(distanceKm: number): string {
 /** El código de parada solo sirve en bus (es el de la marquesina); en el resto es un id interno. */
 export function visibleStopCode(result: StationSearchResult): string | null {
   return parseTransportType(result.type) === 'bus' && result.station_external_code ? result.station_external_code : null
-}
-
-// --- Cerca de ti -------------------------------------------------------------------------------
-
-export interface NearbyDeparture {
-  route: ArrivalRoute
-  trip: ArrivalTrip
-}
-
-/**
- * La primera salida aún visible de cada línea y destino. Qué líneas y en qué orden lo decide el
- * backend; aquí solo se descarta lo ya pasado (la lista puede llevar un rato en pantalla).
- */
-export function nearbyDepartures(station: NearbyStation, nowSeconds: number): NearbyDeparture[] {
-  return (station.next_departures ?? []).flatMap((route) => {
-    const trip = route.next_trips.find((t) => t.arrival_time >= nowSeconds - 30)
-    return trip ? [{ route, trip }] : []
-  })
-}
-
-/** Líneas de la estación que no salen ya entre las salidas, en el orden de la estación. */
-export function otherNearbyLines(station: NearbyStation, departures: readonly NearbyDeparture[]): NearbyStationLine[] {
-  const same = (a?: string | null, b?: string | null) => !!a && !!b && a.toLowerCase() === b.toLowerCase()
-  return (station.lines ?? []).filter(
-    (line) => !departures.some((d) => same(d.route.line_id, line.id) || same(d.route.line_name, line.name)),
-  )
 }
 
 // --- Bicing ------------------------------------------------------------------------------------

@@ -317,26 +317,3 @@ export interface StationSearchResult {
   lines?: SearchResultLine[] | null
 }
 
-/** El backend lo tipa como `Dict[str, str]`; en la práctica trae estos tres campos. */
-export interface NearbyStationLine {
-  id?: string
-  name?: string
-  color?: string
-}
-
-export interface NearbyStation {
-  type: string
-  station_name: string
-  physical_station_id: string
-  coordinates: LatLon
-  distance_km: number
-  lines?: NearbyStationLine[]
-  // Solo Bicing
-  slots?: number | null
-  mechanical?: number | null
-  electrical?: number | null
-  availability?: number | null
-  provider?: string | null
-  /** Solo en `/near/highlights?include_departures=true`. */
-  next_departures?: ArrivalRoute[] | null
-}

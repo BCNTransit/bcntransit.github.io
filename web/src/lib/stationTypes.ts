@@ -1,9 +1,8 @@
 /**
  * Tipos de estación que la web distingue con un icono propio: las redes y, aparte, AMBici (llega
- * como Bicing con otro proveedor). Los usan los resultados de Buscar y `NetworkIcon`.
+ * como Bicing con otro proveedor). Los usan los resultados del buscador y `NetworkIcon`.
  */
 import { parseTransportType, TRANSPORT_COLORS, TRANSPORT_NAMES } from '../api/transport'
-import type { NearbyStation } from '../api/types'
 
 export const STATION_TYPES = ['metro', 'bus', 'tram', 'rodalies', 'fgc', 'bicing', 'ambici'] as const
 export type StationType = (typeof STATION_TYPES)[number]
@@ -34,7 +33,7 @@ export const STATION_TYPE_INITIALS: Record<StationType, string> = {
  * Tipo de una estación, o null si es de una red que la web no conoce (se ignora). AMBici llega
  * como `type: "BICING"` con `provider: "AMBICI"`.
  */
-export function stationTypeOf(station: Pick<NearbyStation, 'type' | 'provider'>): StationType | null {
+export function stationTypeOf(station: { type?: string | null; provider?: string | null }): StationType | null {
   const type = station.type?.toLowerCase()
   if (type === 'bicing' || type === 'ambici') {
     return type === 'ambici' || station.provider?.toLowerCase() === 'ambici' ? 'ambici' : 'bicing'

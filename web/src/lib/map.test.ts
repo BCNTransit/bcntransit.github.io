@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Line, NetworkStation } from '../api/types'
+import type { Line, NetworkStation, StationSearchResult } from '../api/types'
 import {
   boundsOf,
   buildNetworkData,
@@ -10,6 +10,7 @@ import {
   lineIdNeedle,
   lineIdsKey,
   nearbyConnections,
+  pinnedPlaceOf,
   type MapStation,
   visibleTrips,
 } from './map'
@@ -131,6 +132,44 @@ describe('Conexiones', () => {
       at('fgc-provenca', 'fgc', 41.3925, 2.1590), // ~1,1 km
     ]
     expect(nearbyConnections(metro, stations).map((s) => s.id)).toEqual(['fgc-catalunya', 'rodalies-catalunya'])
+  })
+})
+
+describe('Chincheta del buscador', () => {
+  const result = (over: Partial<StationSearchResult>): StationSearchResult => ({
+    physical_station_id: 'bus-2689',
+    station_external_code: '2689',
+    line_id: 'bus-216',
+    station_name: 'Diagonal - Pg. de Gràcia ',
+    line_name: 'H16',
+    type: 'bus',
+    provider: 'TMB',
+    coordinates: [41.395, 2.16],
+    ...over,
+  })
+
+  it('bus y Bicing van con chincheta, con su código de parada en bus', () => {
+    expect(pinnedPlaceOf(result({}))).toEqual({
+      id: 'bus-2689',
+      network: 'bus',
+      type: 'bus',
+      name: 'Diagonal - Pg. de Gràcia',
+      lng: 2.16,
+      lat: 41.395,
+      lineId: 'bus-216',
+      code: '2689',
+      provider: 'TMB',
+    })
+    expect(pinnedPlaceOf(result({ type: 'BICING', provider: 'AMBICI', physical_station_id: 'bicing-5' }))).toMatchObject({
+      network: 'bicing',
+      type: 'ambici',
+      code: null,
+    })
+  })
+
+  it('las redes del mapa no (se abren en él) y sin coordenadas tampoco', () => {
+    expect(pinnedPlaceOf(result({ type: 'metro' }))).toBeNull()
+    expect(pinnedPlaceOf(result({ coordinates: null }))).toBeNull()
   })
 })
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { useStationAlerts, useStationArrivals } from '../../api/queries'
-import { TRANSPORT_NAMES } from '../../api/transport'
+import { useBicingStation, useStationAlerts, useStationArrivals } from '../../api/queries'
+import { TRANSPORT_NAMES, type LineNetwork } from '../../api/transport'
 import { AlertList } from '../../components/AlertList'
 import { ArrivalTime } from '../../components/ArrivalTime'
 import { CloseIcon } from '../../components/Icons'
@@ -11,7 +11,9 @@ import { useNow } from '../../hooks/useNow'
 import { t } from '../../i18n'
 import { describeError } from '../../lib/errorMessages'
 import { routeLabel } from '../../lib/lines'
-import { lineForStation, nearbyConnections, visibleTrips, type MapLine, type MapStation } from '../../lib/map'
+import { lineForStation, nearbyConnections, visibleTrips, type MapLine, type MapStation, type PinnedPlace } from '../../lib/map'
+import { bicingNotice } from '../../lib/search'
+import { STATION_TYPE_NAMES } from '../../lib/stationTypes'
 import { linkTo } from '../../routes'
 
 /**
@@ -21,7 +23,8 @@ import { linkTo } from '../../routes'
 function Panel({ label, header, onClose, children }: { label: string; header: ReactNode; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      // Si ya lo ha usado otro (el buscador cierra su lista), no
+      if (event.key === 'Escape' && !event.defaultPrevented) onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -94,7 +97,7 @@ export function StationPanel({ station, stations, linesById, highlightedLineId, 
 
       <AlertList alerts={alertsQuery.data ?? []} />
 
-      <Arrivals station={station} />
+      <Arrivals network={station.network} stationId={station.id} fallbackLineId={station.lineIds[0]} />
 
       {connections.length > 0 && (
         <>
@@ -127,8 +130,17 @@ export function StationPanel({ station, stations, linesById, highlightedLineId, 
   )
 }
 
-function Arrivals({ station }: { station: MapStation }) {
-  const query = useStationArrivals(station.network, station.id)
+interface ArrivalsProps {
+  network: LineNetwork
+  stationId: string
+  /** Con qué línea se abre la ficha si la llegada no dice la suya. */
+  fallbackLineId?: string | null
+  /** Código de la parada (bus): la ficha también se puede cargar con él. */
+  code?: string | null
+}
+
+function Arrivals({ network, stationId, fallbackLineId, code }: ArrivalsProps) {
+  const query = useStationArrivals(network, stationId)
   // Los pasos son horas absolutas: los minutos bajan solos entre refrescos
   const nowMs = useNow(10_000)
   const rows = (query.data ?? [])
@@ -149,7 +161,7 @@ function Arrivals({ station }: { station: MapStation }) {
       ) : (
         <ul className="map-arrivals">
           {rows.map(({ route, trips }) => {
-            const lineId = route.line_id ?? station.lineIds[0]
+            const lineId = route.line_id ?? fallbackLineId
             const content = (
               <>
                 <LineBadge name={route.line_name} color={route.color} size="small" />
@@ -167,7 +179,7 @@ function Arrivals({ station }: { station: MapStation }) {
             return (
               <li key={`${route.line_id ?? route.line_name}-${route.destination}`}>
                 {lineId ? (
-                  <Link to={linkTo.station(station.id, { lineId })} className="map-arrivals__row">
+                  <Link to={linkTo.station(stationId, { lineId, code })} className="map-arrivals__row">
                     {content}
                   </Link>
                 ) : (
@@ -209,5 +221,83 @@ export function LinePanel({ line, onClose }: { line: MapLine; onClose: () => voi
         {t.map.openLine}
       </Link>
     </Panel>
+  )
+}
+
+/** Parada de bus o estación de Bicing elegida en el buscador: no están en el mapa, van con chincheta. */
+export function PlacePanel({ place, onClose }: { place: PinnedPlace; onClose: () => void }) {
+  const caption = [place.provider?.toUpperCase() ?? STATION_TYPE_NAMES[place.type], place.code && t.search.stopCode(place.code)]
+    .filter(Boolean)
+    .join(' · ')
+  return (
+    <Panel
+      label={place.name}
+      onClose={onClose}
+      header={
+        <>
+          <NetworkIcon type={place.type} size={40} />
+          <div className="map-sheet__heading">
+            <h2 className="map-sheet__title">{place.name}</h2>
+            <p className="map-sheet__caption">{caption}</p>
+          </div>
+        </>
+      }
+    >
+      {place.network === 'bus' ? (
+        <>
+          <Arrivals network="bus" stationId={place.id} fallbackLineId={place.lineId} code={place.code} />
+          <Link to={linkTo.station(place.id, { lineId: place.lineId, code: place.code })} className="button map-sheet__action">
+            {t.map.openStop}
+          </Link>
+        </>
+      ) : (
+        <BicingBody stationId={place.id} />
+      )}
+    </Panel>
+  )
+}
+
+function BicingBody({ stationId }: { stationId: string }) {
+  const query = useBicingStation(stationId)
+  const station = query.data
+  if (query.isPending) {
+    return (
+      <p className="map-sheet__message" role="status">
+        {t.common.loading}
+      </p>
+    )
+  }
+  if (!station) {
+    return <p className="map-sheet__message">{query.isError ? describeError(query.error).message : t.bicing.notFound}</p>
+  }
+
+  const mechanical = Math.max(0, station.mechanical_bikes ?? 0)
+  const electrical = Math.max(0, station.electrical_bikes ?? 0)
+  const notice = bicingNotice(station)
+  return (
+    <>
+      <p className="map-sheet__message">{station.status === undefined || station.status === 1 ? t.bicing.inService : t.bicing.outOfService}</p>
+      <div className="bicing-stats bicing-stats--compact">
+        <div className="stat">
+          <span className="stat__value">{mechanical + electrical}</span>
+          <span className="stat__label">{t.bicing.bikes}</span>
+          <span className="stat__detail">
+            {t.bicing.mechanical} {mechanical} · {t.bicing.electrical} {electrical}
+          </span>
+        </div>
+        <div className="stat">
+          <span className="stat__value">{Math.max(0, station.slots ?? 0)}</span>
+          <span className="stat__label">{t.bicing.freeDocks}</span>
+        </div>
+      </div>
+      {notice && (
+        <p className={`notice${notice === 'out-of-service' || notice.startsWith('no-') ? ' notice--error' : ''}`} role="status">
+          {t.bicing.notices[notice]}
+        </p>
+      )}
+      <Link to={linkTo.bicing(stationId)} className="button map-sheet__action">
+        {t.map.bicingDetails}
+      </Link>
+    </>
   )
 }

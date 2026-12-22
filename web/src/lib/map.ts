@@ -3,8 +3,9 @@
  * `NetworkMapLogic.kt` de la app, pero con todas las redes a la vez). Bus no: son demasiadas líneas
  * y el backend no tiene `/network/stations` para él.
  */
-import { lineColor, TRANSPORT_COLORS, type LineNetwork } from '../api/transport'
-import type { ArrivalTrip, Line, NetworkStation } from '../api/types'
+import { lineColor, parseTransportType, TRANSPORT_COLORS, type LineNetwork } from '../api/transport'
+import type { ArrivalTrip, Line, NetworkStation, StationSearchResult } from '../api/types'
+import { stationTypeOf, type StationType } from './stationTypes'
 import { ARRIVING_SECONDS } from './time'
 
 // --- Redes y filtros -----------------------------------------------------------------------------
@@ -155,6 +156,43 @@ export function buildNetworkData(network: MapNetwork, lines: readonly Line[], st
       }),
     )
   return { lines: mapLines, stations: mapStations }
+}
+
+/**
+ * Parada de bus o estación de Bicing elegida en el buscador. No están dibujadas en el mapa: se
+ * señalan con una chincheta mientras su panel está abierto.
+ */
+export interface PinnedPlace {
+  id: string
+  network: 'bus' | 'bicing'
+  /** Icono: Bicing y AMBici se distinguen. */
+  type: StationType
+  name: string
+  lng: number
+  lat: number
+  lineId?: string | null
+  /** Código de la marquesina (bus). */
+  code?: string | null
+  provider?: string | null
+}
+
+/** La chincheta de un resultado del buscador que no es de las redes del mapa, o null si lo es. */
+export function pinnedPlaceOf(result: StationSearchResult): PinnedPlace | null {
+  const network = parseTransportType(result.type)
+  if ((network !== 'bus' && network !== 'bicing') || !result.coordinates) return null
+  const [lat, lng] = result.coordinates
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
+  return {
+    id: result.physical_station_id,
+    network,
+    type: stationTypeOf(result) ?? network,
+    name: result.station_name.trim(),
+    lng,
+    lat,
+    lineId: result.line_id || null,
+    code: network === 'bus' ? result.station_external_code || null : null,
+    provider: result.provider ?? null,
+  }
 }
 
 /** Correspondencia: más de una línea de la red. Se pinta más grande y su nombre se ve desde lejos. */

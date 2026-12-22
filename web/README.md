@@ -29,6 +29,8 @@ localhost) y la web lo pide al mismo origen. Cuenta para el límite de peticione
 - Mapa: la red de metro, FGC, Rodalies y tram entera, con los trazados de `/{red}/lines` (polilíneas
   de Google) y las estaciones de `/{red}/network/stations`. Bus no: son demasiadas líneas. La estación
   abierta y la línea resaltada van en la URL (`/web/#/?estacion=metro-104&linea=metro-94`).
+- Buscador: en la barra superior del mapa (`/` lo enfoca). Lo que está en el mapa se abre en él; las
+  paradas de bus y Bicing, con una chincheta y su panel; las líneas de bus, en su página.
 - Cliente de API: `src/api/client.ts` (tipos en `src/api/types.ts`). Solo `GET` y solo los routers de
   lectura que acepta la clave web. Un `transport_type` desconocido se ignora (`src/api/transport.ts`).
 - TypeScript está fijado en 6.0: typescript-eslint aún no admite la 7.

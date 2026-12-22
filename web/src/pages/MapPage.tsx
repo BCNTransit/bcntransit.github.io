@@ -1,18 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { Map as MapLibreMap, Marker, NavigationControl, setWorkerUrl, type MapMouseEvent } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useNetworkMap } from '../api/queries'
-import { TRANSPORT_COLORS, TRANSPORT_NAMES } from '../api/transport'
+import { parseTransportType, TRANSPORT_COLORS, TRANSPORT_NAMES } from '../api/transport'
 import { MyLocationIcon } from '../components/Icons'
 import { config } from '../config'
 import { useIsDarkMode } from '../hooks/useColorScheme'
 import { useGeolocation } from '../hooks/useGeolocation'
 import { t } from '../i18n'
 import { describeError } from '../lib/errorMessages'
-import { boundsOf, loadHiddenNetworks, MAP_NETWORKS, saveHiddenNetworks, type MapNetwork } from '../lib/map'
-import { LinePanel, StationPanel } from './map/MapPanel'
+import { STATION_TYPE_COLORS } from '../lib/stationTypes'
+import {
+  boundsOf,
+  isMapNetwork,
+  loadHiddenNetworks,
+  MAP_NETWORKS,
+  pinnedPlaceOf,
+  saveHiddenNetworks,
+  type MapNetwork,
+  type PinnedPlace,
+} from '../lib/map'
+import { linkTo } from '../routes'
+import { LinePanel, PlacePanel, StationPanel } from './map/MapPanel'
+import { MapSearch, type SearchPick } from './map/MapSearch'
 import {
   installNetworkLayers,
   LINE_LAYERS,
@@ -29,6 +41,8 @@ setWorkerUrl(workerUrl)
 const MIN_ZOOM = 7
 /** Zoom al centrar en el usuario o en una estación que no se ve. */
 const CLOSE_ZOOM = 14
+/** Zoom al ir a un resultado del buscador: la estación y sus calles. */
+const FOCUS_ZOOM = 15
 /** Margen (px) alrededor del toque: las estaciones son puntos pequeños y los trazados, finos. */
 const STATION_TAP_PX = 8
 const LINE_TAP_PX = 5
@@ -39,18 +53,25 @@ const WIDE_QUERY = '(min-width: 840px)'
 const STATION_PARAM = 'estacion'
 const LINE_PARAM = 'linea'
 
-/** Dónde estaba el mapa al salir de la pestaña, para volver al mismo sitio. */
+/** Dónde estaba el mapa al salir de la pestaña, y la chincheta del buscador, para volver igual. */
 let lastView: { center: [number, number]; zoom: number } | null = null
+let lastPin: PinnedPlace | null = null
 
 /**
- * Márgenes de la parte del mapa que no tapan los chips ni el panel: a la izquierda en pantallas
- * anchas y abajo (hasta un 55 % de alto) en móvil.
+ * Márgenes de la parte del mapa que no tapan el buscador, los chips ni el panel: a la izquierda
+ * en pantallas anchas y abajo (hasta un 55 % de alto) en móvil.
  */
 function uncoveredPadding(map: MapLibreMap) {
   const height = map.getContainer().clientHeight
   return window.matchMedia(WIDE_QUERY).matches
-    ? { top: 72, right: 72, bottom: 48, left: 430 }
-    : { top: 72, right: 24, bottom: Math.round(height * 0.55), left: 24 }
+    ? { top: 80, right: 72, bottom: 48, left: 430 }
+    : { top: 128, right: 24, bottom: Math.round(height * 0.55), left: 24 }
+}
+
+/** Lleva un punto al centro de la parte libre del mapa (no al del mapa, que puede tapar el panel). */
+function focusOn(map: MapLibreMap, lngLat: [number, number], zoom = map.getZoom()) {
+  const padding = uncoveredPadding(map)
+  map.easeTo({ center: lngLat, offset: [(padding.left - padding.right) / 2, (padding.top - padding.bottom) / 2], zoom })
 }
 
 type ParamChange = Partial<Record<typeof STATION_PARAM | typeof LINE_PARAM, string | null>>
@@ -70,7 +91,13 @@ export default function MapPage() {
   // Cambia cada vez que se carga un estilo: hay que volver a pintar las capas propias
   const [styleVersion, setStyleVersion] = useState(0)
 
+  const navigate = useNavigate()
   const [hidden, setHidden] = useState(loadHiddenNetworks)
+  // Parada de bus o Bicing elegida en el buscador (no están en el mapa: van con chincheta)
+  const [pin, setPin] = useState<PinnedPlace | null>(lastPin)
+  useEffect(() => {
+    lastPin = pin
+  }, [pin])
   const visibleNetworks = useMemo(() => MAP_NETWORKS.filter((network) => !hidden.has(network)), [hidden])
   const network = useNetworkMap(visibleNetworks)
   const linesById = useMemo(() => new Map(network.lines.map((line) => [line.id, line])), [network.lines])
@@ -112,11 +139,20 @@ export default function MapPage() {
   })
   useEffect(() => {
     handlersRef.current = {
-      station: (id) => updateParams({ [STATION_PARAM]: id }),
+      station: (id) => {
+        setPin(null)
+        updateParams({ [STATION_PARAM]: id })
+      },
       // Tocar la línea ya resaltada la quita; tocar otra la cambia (y cierra la estación)
-      line: (id) => updateParams({ [LINE_PARAM]: id === highlightedLineId ? null : id, [STATION_PARAM]: null }),
-      // Fuera de todo: primero se cierra la estación; si no hay, se quita el resaltado
-      background: () => updateParams(selectedStation ? { [STATION_PARAM]: null } : { [LINE_PARAM]: null }),
+      line: (id) => {
+        setPin(null)
+        updateParams({ [LINE_PARAM]: id === highlightedLineId ? null : id, [STATION_PARAM]: null })
+      },
+      // Fuera de todo: primero se cierra lo abierto (chincheta o estación); si no hay, se quita el resaltado
+      background: () => {
+        if (pin) setPin(null)
+        else updateParams(selectedStation ? { [STATION_PARAM]: null } : { [LINE_PARAM]: null })
+      },
     }
   })
   useEffect(() => {
@@ -248,26 +284,61 @@ export default function MapPage() {
   }, [highlightedLine])
 
   // La estación abierta tiene que verse: si queda bajo el panel o fuera de la vista (se ha abierto
-  // desde un enlace), se lleva a la parte libre del mapa
+  // desde un enlace), se lleva a la parte libre del mapa. Si viene del buscador, se va a ella
   const shownStationRef = useRef<string | null>(null)
+  // Estación elegida en el buscador que aún no está en el mapa (su red se estaba cargando)
+  const focusStationRef = useRef<string | null>(null)
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !selectedStation || shownStationRef.current === selectedStation.id) return
-    shownStationRef.current = selectedStation.id
+    if (!selectedStation) {
+      shownStationRef.current = null
+      return
+    }
+    if (!map) return
     const lngLat: [number, number] = [selectedStation.lng, selectedStation.lat]
+    if (focusStationRef.current === selectedStation.id) {
+      focusStationRef.current = null
+      shownStationRef.current = selectedStation.id
+      focusOn(map, lngLat, Math.max(map.getZoom(), FOCUS_ZOOM))
+      return
+    }
+    if (shownStationRef.current === selectedStation.id) return
+    shownStationRef.current = selectedStation.id
     const padding = uncoveredPadding(map)
     const { clientWidth: width, clientHeight: height } = map.getContainer()
     const point = map.project(lngLat)
     const visible =
       point.x >= padding.left && point.x <= width - padding.right && point.y >= padding.top && point.y <= height - padding.bottom
     if (visible) return
-    map.easeTo({
-      center: lngLat,
-      // El centro de la parte libre, no el del mapa
-      offset: [(padding.left - padding.right) / 2, (padding.top - padding.bottom) / 2],
-      zoom: map.getBounds().contains(lngLat) ? map.getZoom() : Math.max(map.getZoom(), CLOSE_ZOOM),
-    })
+    focusOn(map, lngLat, map.getBounds().contains(lngLat) ? map.getZoom() : Math.max(map.getZoom(), CLOSE_ZOOM))
   }, [selectedStation])
+
+  // Chincheta del resultado del buscador que no es de las redes del mapa
+  const pinMarkerRef = useRef<Marker | null>(null)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+    if (!pin) {
+      pinMarkerRef.current?.remove()
+      return
+    }
+    if (!pinMarkerRef.current) {
+      const element = document.createElement('div')
+      element.className = 'map-pin'
+      element.setAttribute('role', 'img')
+      pinMarkerRef.current = new Marker({ element, anchor: 'bottom' })
+    }
+    const element = pinMarkerRef.current.getElement()
+    element.style.setProperty('--pin-color', STATION_TYPE_COLORS[pin.type])
+    element.setAttribute('aria-label', `${t.map.searchedPlace}: ${pin.name}`)
+    pinMarkerRef.current.setLngLat([pin.lng, pin.lat]).addTo(map)
+  }, [pin])
+  useEffect(
+    () => () => {
+      pinMarkerRef.current?.remove()
+    },
+    [],
+  )
 
   // --- Ubicación del usuario ---
   const userMarkerRef = useRef<Marker | null>(null)
@@ -304,12 +375,16 @@ export default function MapPage() {
     if (!userCoords) location.request()
   }
 
+  const updateHidden = (next: Set<MapNetwork>) => {
+    setHidden(next)
+    saveHiddenNetworks(next)
+  }
+
   const toggleNetwork = (toggled: MapNetwork) => {
     const next = new Set(hidden)
     if (next.has(toggled)) next.delete(toggled)
     else next.add(toggled)
-    setHidden(next)
-    saveHiddenNetworks(next)
+    updateHidden(next)
     // Lo abierto de una red que se oculta se cierra
     updateParams({
       [STATION_PARAM]: selectedStation?.network === toggled ? null : selectedStation?.id,
@@ -317,6 +392,58 @@ export default function MapPage() {
     })
   }
 
+  /** Una red oculta con los chips vuelve a verse si se busca algo suyo. */
+  const showNetwork = (shown: MapNetwork) => {
+    if (!hidden.has(shown)) return
+    const next = new Set(hidden)
+    next.delete(shown)
+    updateHidden(next)
+  }
+
+  // --- Buscador ---
+  const onSearchPick = (pick: SearchPick) => {
+    const map = mapRef.current
+    if (pick.kind === 'line') {
+      const lineNetwork = parseTransportType(pick.line.transport_type)
+      // Bus no está en el mapa: a su página
+      if (!isMapNetwork(lineNetwork)) return navigate(linkTo.line(pick.line.id))
+      setPin(null)
+      showNetwork(lineNetwork)
+      framedLineRef.current = null
+      updateParams({ [LINE_PARAM]: pick.line.id, [STATION_PARAM]: null })
+      return
+    }
+
+    const { result } = pick
+    const place = pinnedPlaceOf(result)
+    if (place) {
+      setPin(place)
+      updateParams({ [STATION_PARAM]: null, [LINE_PARAM]: null })
+      if (map) focusOn(map, [place.lng, place.lat], Math.max(map.getZoom(), FOCUS_ZOOM))
+      return
+    }
+
+    const stationNetwork = parseTransportType(result.type)
+    const id = result.physical_station_id
+    if (!isMapNetwork(stationNetwork)) return
+    const loaded = network.stations.some((station) => station.network === stationNetwork)
+    // Una estación que el mapa no tiene (no debería pasar): su ficha
+    if (loaded && !stationsById.has(id)) {
+      return navigate(linkTo.station(id, { lineId: result.line_id, code: result.station_external_code }))
+    }
+    setPin(null)
+    showNetwork(stationNetwork)
+    const station = stationsById.get(id)
+    if (map && station && selectedStation?.id === id) {
+      // Ya estaba abierta: la URL no cambia, así que se va a ella aquí
+      focusOn(map, [station.lng, station.lat], Math.max(map.getZoom(), FOCUS_ZOOM))
+    } else {
+      focusStationRef.current = id
+    }
+    updateParams({ [STATION_PARAM]: id, [LINE_PARAM]: null })
+  }
+
+  const closePin = useCallback(() => setPin(null), [])
   const selectStation = useCallback((stationId: string) => updateParams({ [STATION_PARAM]: stationId }), [updateParams])
   const closeStation = useCallback(() => updateParams({ [STATION_PARAM]: null }), [updateParams])
   const closeLine = useCallback(() => updateParams({ [LINE_PARAM]: null }), [updateParams])
@@ -340,20 +467,23 @@ export default function MapPage() {
         <div ref={containerRef} className="map__canvas" />
 
         <div className="map__top">
-          <div className="map-chips" role="group" aria-label={t.map.filtersLabel}>
-            {MAP_NETWORKS.map((type) => (
-              <button
-                key={type}
-                type="button"
-                className="chip map-chip"
-                aria-pressed={!hidden.has(type)}
-                onClick={() => toggleNetwork(type)}
-                style={{ '--chip-color': TRANSPORT_COLORS[type] } as CSSProperties}
-              >
-                <span className="chip__dot" aria-hidden="true" />
-                {TRANSPORT_NAMES[type]}
-              </button>
-            ))}
+          <div className="map__bar">
+            <MapSearch coords={userCoords} onPick={onSearchPick} />
+            <div className="map-chips" role="group" aria-label={t.map.filtersLabel}>
+              {MAP_NETWORKS.map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  className="chip map-chip"
+                  aria-pressed={!hidden.has(type)}
+                  onClick={() => toggleNetwork(type)}
+                  style={{ '--chip-color': TRANSPORT_COLORS[type] } as CSSProperties}
+                >
+                  <span className="chip__dot" aria-hidden="true" />
+                  {TRANSPORT_NAMES[type]}
+                </button>
+              ))}
+            </div>
           </div>
           {network.isPending && (
             <p className="map__notice" role="status">
@@ -385,7 +515,9 @@ export default function MapPage() {
           </button>
         </div>
 
-        {selectedStation ? (
+        {pin ? (
+          <PlacePanel key={pin.id} place={pin} onClose={closePin} />
+        ) : selectedStation ? (
           <StationPanel
             key={selectedStation.id}
             station={selectedStation}

@@ -5,7 +5,6 @@ import {
   getArrivals,
   getBicingStation,
   getLine,
-  getNearbyHighlights,
   getLines,
   getNetworkStations,
   getLineStations,
@@ -47,7 +46,6 @@ export const queryKeys = {
   stationAlerts: (network: LineNetwork, stationId: string) => ['stationAlerts', network, stationId] as const,
   searchStations: (query: string, coords: Coords | null) => ['searchStations', query, coords?.lat, coords?.lon] as const,
   searchLines: (query: string) => ['searchLines', query] as const,
-  nearby: (coords: Coords | null) => ['nearby', coords?.lat, coords?.lon] as const,
   bicingStation: (stationId: string) => ['bicingStation', stationId] as const,
   networkMap: (network: MapNetwork) => ['networkMap', network] as const,
   stationArrivals: (network: LineNetwork, stationId: string) => ['stationArrivals', network, stationId] as const,
@@ -161,17 +159,6 @@ export function useLineSearch(query: string | null) {
     staleTime: CATALOG_STALE_MS,
     placeholderData: keepPreviousData,
     retry: false,
-  })
-}
-
-/** "Cerca de ti": pocas estaciones variadas, elegidas por el backend, con sus próximas salidas. */
-export function useNearbyHighlights(coords: Coords | null) {
-  return useQuery({
-    queryKey: queryKeys.nearby(coords),
-    queryFn: ({ signal }) => getNearbyHighlights(coords!.lat, coords!.lon, { limit: 6, includeDepartures: true }, { signal }),
-    enabled: coords !== null,
-    // Como la app: no se repite a cada vuelta a la pestaña, pero sí pasados dos minutos
-    staleTime: 2 * 60_000,
   })
 }
 
