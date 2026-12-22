@@ -1,0 +1,70 @@
+name: Deploy GitHub Pages
+
+# Publica la portada (raíz) y la web (/web/). Requiere Settings → Pages → Source: GitHub Actions.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Un despliegue cada vez; el que está en curso termina antes de empezar el siguiente
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Lint
+        working-directory: web
+        run: npm run lint
+
+      - name: Build web
+        working-directory: web
+        env:
+          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
+          VITE_API_KEY: ${{ secrets.VITE_API_KEY }}
+        run: |
+          # Sin secretos la web no llega al backend, pero la portada se publica igual
+          if [ -z "$VITE_API_BASE_URL" ] || [ -z "$VITE_API_KEY" ]; then
+            echo "::warning::VITE_API_BASE_URL or VITE_API_KEY secret is not set: the web will not reach the backend"
+          fi
+          npm run build
+
+      - name: Assemble site
+        run: bash .github/scripts/assemble-site.sh _site
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+          # Para el .nojekyll; _site solo tiene lo que monta assemble-site.sh
+          include-hidden-files: true
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

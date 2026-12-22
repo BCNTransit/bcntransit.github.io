@@ -1,0 +1,356 @@
+/*
+ * Paleta de la app (ui/theme/Color.kt): Material 3 a partir del rojo corporativo #B71C1C.
+ * Claro u oscuro según el sistema. Móvil primero: barra inferior; desde 840 px, raíl lateral.
+ */
+:root {
+  color-scheme: light dark;
+
+  --color-primary: #b71c1c;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #ffdad6;
+  --color-on-primary-container: #410002;
+  --color-background: #f6f1f0;
+  --color-on-background: #231918;
+  --color-surface: #ffffff;
+  --color-on-surface: #231918;
+  --color-surface-variant: #f0e3e1;
+  --color-on-surface-variant: #534341;
+  --color-surface-container: #f2ebea;
+  --color-surface-container-high: #ece5e4;
+  --color-outline: #857371;
+  --color-outline-variant: #d8c2bf;
+  --color-error: #ba1a1a;
+  --color-error-container: #ffdad6;
+  --color-on-error-container: #410002;
+
+  /* Barra de navegación (BottomNavigationBar.kt: R.color.red y low_red) */
+  --color-nav-selected: #cc0018;
+  --color-nav-indicator: rgb(204 0 24 / 0.1);
+
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --radius-s: 8px;
+  --radius-m: 12px;
+  --radius-l: 16px;
+  --radius-full: 999px;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.12), 0 1px 3px 1px rgb(0 0 0 / 0.08);
+
+  --nav-bar-height: 72px;
+  --nav-rail-width: 88px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-primary: #ffb4ab;
+    --color-on-primary: #690005;
+    --color-primary-container: #93000a;
+    --color-on-primary-container: #ffdad6;
+    --color-background: #151112;
+    --color-on-background: #ede0df;
+    --color-surface: #2e2828;
+    --color-on-surface: #ede0df;
+    --color-surface-variant: #473d3c;
+    --color-on-surface-variant: #d8c2bf;
+    --color-surface-container: #262020;
+    --color-surface-container-high: #363030;
+    --color-outline: #a08c8a;
+    --color-outline-variant: #534341;
+    --color-error: #ffb4ab;
+    --color-error-container: #93000a;
+    --color-on-error-container: #ffdad6;
+
+    --color-nav-selected: #ffb4ab;
+    --color-nav-indicator: rgb(255 180 171 / 0.16);
+    --shadow-1: 0 1px 3px rgb(0 0 0 / 0.5);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--color-on-background);
+  background: var(--color-background);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  line-height: 1.25;
+}
+
+a {
+  color: var(--color-primary);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* --- Esqueleto ------------------------------------------------------------------------------ */
+
+.layout {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.layout__main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.layout__content {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* --- Navegación: barra inferior (móvil) ----------------------------------------------------- */
+
+.nav {
+  order: 2;
+  flex-shrink: 0;
+  background: var(--color-surface-container);
+  padding-bottom: var(--safe-bottom);
+}
+
+.nav__brand {
+  display: none;
+}
+
+.nav__list {
+  display: flex;
+  justify-content: space-around;
+  height: var(--nav-bar-height);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav__item {
+  flex: 1;
+  min-width: 0;
+}
+
+.nav__link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 100%;
+  color: var(--color-on-surface-variant);
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.nav__icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 32px;
+  border-radius: var(--radius-full);
+  transition: background-color 150ms ease;
+}
+
+.nav__link:hover .nav__icon {
+  background: var(--color-surface-container-high);
+}
+
+.nav__link[aria-current='page'] {
+  color: var(--color-nav-selected);
+}
+
+.nav__link[aria-current='page'] .nav__icon {
+  background: var(--color-nav-indicator);
+}
+
+/* --- Navegación: raíl lateral (pantallas anchas) -------------------------------------------- */
+
+@media (min-width: 840px) {
+  .layout {
+    flex-direction: row;
+  }
+
+  .nav {
+    order: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+    width: var(--nav-rail-width);
+    padding: 16px 0 calc(16px + var(--safe-bottom));
+  }
+
+  .nav__brand {
+    display: block;
+  }
+
+  .nav__brand img {
+    display: block;
+    width: 48px;
+    height: 48px;
+    border-radius: var(--radius-m);
+  }
+
+  .nav__list {
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 12px;
+    height: auto;
+  }
+
+  .nav__item {
+    flex: none;
+  }
+
+  .nav__link {
+    height: 56px;
+  }
+}
+
+/* --- Banner de la app ----------------------------------------------------------------------- */
+
+.app-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 12px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-outline-variant);
+  font-size: 14px;
+}
+
+.app-banner__logo {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-s);
+}
+
+.app-banner__text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.app-banner__title {
+  display: block;
+  font-weight: 600;
+}
+
+.app-banner__subtitle {
+  display: block;
+  overflow: hidden;
+  color: var(--color-on-surface-variant);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-banner__cta {
+  flex-shrink: 0;
+  padding: 6px 14px;
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-on-surface-variant);
+  cursor: pointer;
+}
+
+.icon-button:hover {
+  background: var(--color-surface-container-high);
+}
+
+/* --- Páginas -------------------------------------------------------------------------------- */
+
+.page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px 16px 32px;
+}
+
+.page__title {
+  margin-bottom: 8px;
+  font-size: 28px;
+  font-weight: 600;
+}
+
+.page__lead {
+  margin: 0;
+  color: var(--color-on-surface-variant);
+}
+
+.map {
+  position: absolute;
+  inset: 0;
+}
+
+.map__canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.center-message {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 24px;
+  color: var(--color-on-surface-variant);
+  text-align: center;
+}
