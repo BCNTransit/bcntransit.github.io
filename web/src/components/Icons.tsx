@@ -32,13 +32,6 @@ export const SearchIcon = (props: IconProps) => (
   />
 )
 
-export const DirectionsIcon = (props: IconProps) => (
-  <Svg
-    {...props}
-    path="M21.71 11.29l-9-9c-.39-.39-1.02-.39-1.41 0l-9 9c-.39.39-.39 1.02 0 1.41l9 9c.39.39 1.02.39 1.41 0l9-9c.39-.38.39-1.01 0-1.41zM14 14.5V12h-4v3H8v-4c0-.55.45-1 1-1h5V7.5l3.5 3.5-3.5 3.5z"
-  />
-)
-
 export const SwapIcon = (props: IconProps) => (
   <Svg {...props} path="M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3zM9 3 5 6.99h3V14h2V6.99h3L9 3z" />
 )
@@ -57,9 +50,3 @@ export const MyLocationIcon = (props: IconProps) => (
   />
 )
 
-export const RefreshIcon = (props: IconProps) => (
-  <Svg
-    {...props}
-    path="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"
-  />
-)

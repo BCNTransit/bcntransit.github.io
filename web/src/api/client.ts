@@ -1,13 +1,14 @@
 /**
  * Cliente tipado del backend. Solo `GET` y solo los routers que acepta la clave web:
- * `/api/{red}/...`, `/api/results/...`, `/api/planner/...` y `/api/alerts/active`.
+ * `/api/{red}/...`, `/api/results/...` y `/api/alerts/active` (el planificador no se usa: la web no
+ * calcula rutas).
  *
  * Las respuestas que mezclan redes se filtran aquí (`onlyKnownNetworks`): una red nueva del backend
  * no rompe la web, simplemente no aparece.
  */
 import { config } from '../config'
 import { ApiError, parseRetryAfter } from './errors'
-import { onlyKnownNetworks, parseTransportType, STATION_NOUN, type LineNetwork } from './transport'
+import { onlyKnownNetworks, STATION_NOUN, type LineNetwork } from './transport'
 import type {
   Access,
   Alert,
@@ -17,9 +18,6 @@ import type {
   LineRoute,
   NearbyStation,
   NetworkStation,
-  PlaceSuggestion,
-  ReverseGeocode,
-  RouteOption,
   Station,
   StationElevators,
   StationSearchResult,
@@ -165,10 +163,6 @@ export function getNetworkStations(network: Exclude<LineNetwork, 'bus'>, options
 // ---------------------------------------------------------------------------------------------
 // Bicing: /api/bicing/...
 
-export function getBicingStations(options?: RequestOptions): Promise<BicingStation[]> {
-  return get<BicingStation[]>('/bicing/stations', undefined, options)
-}
-
 export function getBicingStation(stationId: string, options?: RequestOptions): Promise<BicingStation | null> {
   return get<BicingStation | null>(`/bicing/stations/${enc(stationId)}`, undefined, options)
 }
@@ -199,11 +193,6 @@ export async function searchLines(q: string, options?: RequestOptions): Promise<
   return onlyKnownNetworks(lines, (line) => line.transport_type)
 }
 
-export async function getNearbyStations(lat: number, lon: number, radiusKm = 0.5, options?: RequestOptions): Promise<NearbyStation[]> {
-  const stations = await get<NearbyStation[]>('/results/near', { lat, lon, radius: radiusKm }, options)
-  return onlyKnownNetworks(stations, (station) => station.type)
-}
-
 /** "Cerca de ti": pocas estaciones variadas, ya elegidas y ordenadas por el backend. */
 export async function getNearbyHighlights(
   lat: number,
@@ -227,54 +216,6 @@ export function getArrivals(
   options?: RequestOptions,
 ): Promise<ArrivalRoute[]> {
   return get<ArrivalRoute[]>('/results/arrivals', { type: network, physical_station_id: physicalStationId, limit }, options)
-}
-
-// ---------------------------------------------------------------------------------------------
-// Planificador: /api/planner/... (límite: 10 rutas y 60 autocompletados por minuto e IP)
-
-export interface PlannerRoutesParams {
-  fromLat: number
-  fromLon: number
-  toLat: number
-  toLon: number
-  /** Salida (o llegada, con `arriveBy`) en ISO 8601. Sin ella: salir ahora. */
-  departureOrArrivalTime?: string
-  arriveBy?: boolean
-  /** "TRANSIT,WALK" por defecto. */
-  mode?: string
-  /** "BEST_ROUTE" por defecto. */
-  optimizationMode?: string
-  maxWalkDistance?: number
-}
-
-export function getPlannerRoutes(params: PlannerRoutesParams, options?: RequestOptions): Promise<RouteOption[]> {
-  return get<RouteOption[]>(
-    '/planner/routes',
-    {
-      from_lat: params.fromLat,
-      from_lon: params.fromLon,
-      to_lat: params.toLat,
-      to_lon: params.toLon,
-      departure_or_arrival_time: params.departureOrArrivalTime,
-      arrive_by: params.arriveBy,
-      mode: params.mode,
-      optimization_mode: params.optimizationMode,
-      max_walk_distance: params.maxWalkDistance,
-      locale: API_LOCALE,
-    },
-    options,
-  )
-}
-
-/** Autocompletado de origen y destino: lugares, direcciones y estaciones propias. */
-export async function searchPlaces(q: string, includeStations = true, options?: RequestOptions): Promise<PlaceSuggestion[]> {
-  const places = await get<PlaceSuggestion[]>('/planner/places', { q, include_stations: includeStations }, options)
-  // Las estaciones de una red desconocida fuera; los lugares (sin red) se quedan
-  return places.filter((place) => !place.transport_type || parseTransportType(place.transport_type) !== null)
-}
-
-export function reverseGeocode(lat: number, lon: number, options?: RequestOptions): Promise<ReverseGeocode> {
-  return get<ReverseGeocode>('/planner/places/reverse', { lat, lon }, options)
 }
 
 // ---------------------------------------------------------------------------------------------

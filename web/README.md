@@ -26,6 +26,9 @@ localhost) y la web lo pide al mismo origen. Cuenta para el límite de peticione
 - Lógica pura (cuenta atrás, sentidos de línea, filtros) en `src/lib/`, con tests al lado, como en la app.
 - Tiempo real: las llegadas se piden cada 20 s solo con la pestaña a la vista; tras un 429 se espera lo
   que diga `Retry-After` (`src/api/queries.ts`).
+- Mapa: la red de metro, FGC, Rodalies y tram entera, con los trazados de `/{red}/lines` (polilíneas
+  de Google) y las estaciones de `/{red}/network/stations`. Bus no: son demasiadas líneas. La estación
+  abierta y la línea resaltada van en la URL (`/web/#/?estacion=metro-104&linea=metro-94`).
 - Cliente de API: `src/api/client.ts` (tipos en `src/api/types.ts`). Solo `GET` y solo los routers de
   lectura que acepta la clave web. Un `transport_type` desconocido se ignora (`src/api/transport.ts`).
 - TypeScript está fijado en 6.0: typescript-eslint aún no admite la 7.

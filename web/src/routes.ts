@@ -8,7 +8,6 @@ export const paths = {
   map: '/',
   lines: '/lineas',
   search: '/buscar',
-  planner: '/planificar',
 } as const
 
 /** Patrones de React Router. */

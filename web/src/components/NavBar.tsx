@@ -2,7 +2,7 @@ import { Link, useLocation } from 'react-router'
 import type { ReactNode } from 'react'
 import { t } from '../i18n'
 import { paths } from '../routes'
-import { DirectionsIcon, LinesIcon, MapIcon, SearchIcon } from './Icons'
+import { LinesIcon, MapIcon, SearchIcon } from './Icons'
 
 interface Tab {
   to: string
@@ -19,7 +19,6 @@ const TABS: Tab[] = [
   { to: paths.map, label: t.nav.map, icon: <MapIcon />, isActive: (p) => p === paths.map },
   { to: paths.lines, label: t.nav.lines, icon: <LinesIcon />, isActive: (p) => startsWithAny(p, [paths.lines, '/linea', '/estacion']) },
   { to: paths.search, label: t.nav.search, icon: <SearchIcon />, isActive: (p) => startsWithAny(p, [paths.search, '/bicing']) },
-  { to: paths.planner, label: t.nav.planner, icon: <DirectionsIcon />, isActive: (p) => startsWithAny(p, [paths.planner]) },
 ]
 
 /** Barra inferior en móvil y raíl lateral en pantallas anchas (el CSS decide). */

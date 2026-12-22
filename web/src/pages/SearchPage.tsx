@@ -13,7 +13,7 @@ import { useGeolocation } from '../hooks/useGeolocation'
 import { useNow } from '../hooks/useNow'
 import { t } from '../i18n'
 import { routeLabel } from '../lib/lines'
-import { mapFilterTypeOf } from '../lib/map'
+import { stationTypeOf } from '../lib/stationTypes'
 import {
   formatDistance,
   MAX_STATION_RESULTS,
@@ -169,7 +169,7 @@ function StationResult({ result }: { result: StationSearchResult }) {
       <Link to={to} className="list-item">
         {/* Bus y Bicing, el icono de la red; una estación agrupada también (sus líneas van debajo); el resto, la línea */}
         {network === 'bus' || network === 'bicing' || grouped.length > 0 ? (
-          <NetworkIcon type={mapFilterTypeOf(result) ?? network} />
+          <NetworkIcon type={stationTypeOf(result) ?? network} />
         ) : (
           <LineBadge name={result.line_name} color={result.line_color} />
         )}

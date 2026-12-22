@@ -13,7 +13,6 @@ export const es = {
     map: 'Mapa', // [menu_map]
     lines: 'Líneas', // [menu_lines]
     search: 'Buscar', // [menu_search]
-    planner: 'Rutas', // [menu_routes]
   },
 
   common: {
@@ -39,24 +38,23 @@ export const es = {
 
   map: {
     title: 'Mapa', // [menu_map]
-    ariaLabel: 'Mapa de Barcelona',
+    ariaLabel: 'Mapa de la red de metro, FGC, Rodalies y tram',
     filtersLabel: 'Redes que se ven en el mapa',
-    loadingStations: 'Cargando estaciones cercanas…', // [map_loading_stations]
-    noNearbyStations: 'No se han encontrado estaciones cercanas', // [map_no_nearby_stations]
-    zoomInToSearch: 'Acerca el mapa para buscar estaciones', // [map_zoom_in_to_search]
-    radiusExpanded: (from: string, to: string) => `Nada a ${from}: mostrando hasta ${to}`, // [map_radius_expanded]
-    stationsError: 'No se han podido cargar las estaciones de esta zona',
+    loadingNetwork: 'Cargando la red…',
+    networkError: (networks: string) => `No se ha podido cargar ${networks}.`,
     centerLocation: 'Centrar en mi ubicación', // [cd_center_location]
     locationUnavailable: 'No hemos podido saber dónde estás. Revisa el permiso de ubicación del navegador.',
-    refresh: 'Actualizar', // [cd_refresh]
+    userLocation: 'Tu ubicación',
+    linesTitle: 'Líneas',
+    highlightLine: (line: string) => `Resaltar la ${line} en el mapa`,
     arrivalsTitle: 'Próximas llegadas', // [station_arrivals_title]
     arrivalsError: 'No se han podido cargar las llegadas', // [map_arrivals_error]
     noLiveData: 'Sin datos en tiempo real', // [favorites_no_live_data]
-    tapArrivalHint: 'Toca una llegada para abrir la estación', // [hint_tap_line_station]
-    linesTitle: 'Líneas',
+    connectionsTitle: 'Conexiones', // [connections]
     openStation: 'Ver estación',
-    bicingDetails: 'Ver detalle',
-    userLocation: 'Tu ubicación',
+    openLine: 'Ver paradas', // [network_map_view_stops]
+    lineHasAlerts: 'Esta línea tiene avisos. Los verás en sus paradas.',
+    noLinePath: 'No tenemos el recorrido de esta línea: solo se ven sus estaciones.',
   },
 
   lines: {
@@ -163,7 +161,6 @@ export const es = {
     mechanical: 'Mecánicas', // [bicing_mechanical]
     inService: 'En servicio', // [bicing_in_service]
     outOfService: 'Fuera de servicio', // [bicing_out_of_service]
-    compact: (bikes: number, docks: number) => `${bikes} bicis · ${docks} plazas`, // [bicing_station_info_compact]
     notices: {
       'out-of-service': 'Esta estación está fuera de servicio', // [bicing_notice_out_of_service]
       'no-bikes': 'Ahora no hay bicis para coger', // [bicing_notice_no_bikes]
@@ -172,12 +169,6 @@ export const es = {
       'few-docks': 'Quedan pocas plazas libres', // [bicing_notice_few_docks]
     },
     notFound: 'No hemos encontrado esta estación de Bicing.',
-  },
-
-  planner: {
-    title: '¿A dónde vamos?', // [search_title]
-    disclaimer:
-      'Actualmente nuestra búsqueda está optimizada para encontrar las mejores rutas que pasen por Barcelona.', // [search_disclaimer]
   },
 
   appBanner: {

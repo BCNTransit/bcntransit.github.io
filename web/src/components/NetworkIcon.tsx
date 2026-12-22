@@ -1,14 +1,14 @@
-import { MAP_FILTER_COLORS, MAP_FILTER_INITIALS, type MapFilterType } from '../lib/map'
+import { STATION_TYPE_COLORS, STATION_TYPE_INITIALS, type StationType } from '../lib/stationTypes'
 
 /** Círculo con la inicial de la red y su color (la app usa los logotipos oficiales). */
-export function NetworkIcon({ type, size = 36 }: { type: MapFilterType; size?: number }) {
+export function NetworkIcon({ type, size = 36 }: { type: StationType; size?: number }) {
   return (
     <span
       className="network-icon"
-      style={{ background: MAP_FILTER_COLORS[type], width: size, height: size, fontSize: Math.round(size * 0.36) }}
+      style={{ background: STATION_TYPE_COLORS[type], width: size, height: size, fontSize: Math.round(size * 0.36) }}
       aria-hidden="true"
     >
-      {MAP_FILTER_INITIALS[type]}
+      {STATION_TYPE_INITIALS[type]}
     </span>
   )
 }
