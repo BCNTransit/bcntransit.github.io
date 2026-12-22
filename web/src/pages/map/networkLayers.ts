@@ -7,6 +7,7 @@
  *   leyendo; las estaciones y sus nombres, encima de todo.
  * - Con una línea resaltada el resto se atenúa y solo se ven los nombres de sus estaciones.
  * - Nombres: las correspondencias desde lejos; las demás al acercarse.
+ * - Los trenes estimados de la línea resaltada, encima de todo.
  */
 import type { ExpressionSpecification, FilterSpecification, GeoJSONSource, LineLayerSpecification, Map as MapLibreMap } from 'maplibre-gl'
 import {
@@ -18,9 +19,11 @@ import {
   type MapLine,
   type MapStation,
 } from '../../lib/map'
+import type { EstimatedTrain } from '../../lib/trains'
 
 const LINES_SOURCE = 'network-lines'
 const STATIONS_SOURCE = 'network-stations'
+const TRAINS_SOURCE = 'network-trains'
 
 const LINES_CASING_LAYER = 'network-lines-casing'
 const LINES_LAYER = 'network-lines'
@@ -29,8 +32,10 @@ const STATIONS_LAYER = 'network-stations'
 const STATION_SELECTED_LAYER = 'network-station-selected'
 const LABELS_MAJOR_LAYER = 'network-labels-major'
 const LABELS_MINOR_LAYER = 'network-labels-minor'
+const TRAINS_LAYER = 'network-trains'
 
-/** Capas que responden al toque: primero las estaciones (son más pequeñas), luego los trazados. */
+/** Capas que responden al toque: primero los trenes, luego las estaciones (son más pequeñas), luego los trazados. */
+export const TRAIN_LAYERS = [TRAINS_LAYER] as const
 export const STATION_LAYERS = [STATIONS_LAYER] as const
 export const LINE_LAYERS = [LINE_HIGHLIGHT_LAYER, LINES_LAYER] as const
 
@@ -70,6 +75,7 @@ export function installNetworkLayers(map: MapLibreMap, isDark: boolean) {
 
   map.addSource(LINES_SOURCE, { type: 'geojson', data: empty })
   map.addSource(STATIONS_SOURCE, { type: 'geojson', data: empty })
+  map.addSource(TRAINS_SOURCE, { type: 'geojson', data: empty })
 
   const beforeLabels = firstBaseLabelLayer(map)
   const lineLayout: LineLayerSpecification['layout'] = { 'line-cap': 'round', 'line-join': 'round', 'line-sort-key': ['get', 'order'] }
@@ -161,6 +167,24 @@ export function installNetworkLayers(map: MapLibreMap, isDark: boolean) {
       },
     })
   }
+
+  // Trenes: un círculo del color de la línea con una flecha hacia donde va. Siempre visibles, sin
+  // quitar sitio a los nombres
+  map.addLayer({
+    id: TRAINS_LAYER,
+    type: 'symbol',
+    source: TRAINS_SOURCE,
+    layout: {
+      'icon-image': ['get', 'icon'],
+      'icon-size': ['interpolate', ['linear'], ['zoom'], 8, 0.55, 13, 0.85, 16, 1],
+      'icon-rotate': ['get', 'bearing'],
+      'icon-rotation-alignment': 'map',
+      // A la derecha de su marcha, como en vía doble: los de sentidos contrarios no se tapan
+      'icon-offset': [7, 0],
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
+    },
+  })
 }
 
 /** Sin línea resaltada: correspondencias (de lejos) y el resto (de cerca). Con ella, solo las suyas. */
@@ -219,4 +243,68 @@ export function setHighlightedLine(map: MapLibreMap, lineId: string | null) {
 /** Marca la estación abierta en el panel (o ninguna). */
 export function setSelectedStation(map: MapLibreMap, stationId: string | null) {
   if (map.getLayer(STATION_SELECTED_LAYER)) map.setFilter(STATION_SELECTED_LAYER, stationId ? ['==', ['get', 'id'], stationId] : NONE)
+}
+
+/** Lado del icono de tren, en píxeles CSS (se dibuja al doble para pantallas densas). */
+const TRAIN_ICON_PX = 26
+const TRAIN_ICON_RATIO = 2
+
+/** Icono de tren de un color: círculo con borde blanco y una flecha hacia arriba (el rumbo lo gira). */
+function trainIcon(color: string): ImageData | null {
+  const size = TRAIN_ICON_PX * TRAIN_ICON_RATIO
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const context = canvas.getContext('2d')
+  if (!context) return null
+  context.scale(TRAIN_ICON_RATIO, TRAIN_ICON_RATIO)
+  const center = TRAIN_ICON_PX / 2
+  // Contorno oscuro fino: con colores claros (S2, tram) sobre el mapa claro también se ve
+  context.beginPath()
+  context.arc(center, center, center - 0.75, 0, Math.PI * 2)
+  context.fillStyle = 'rgb(0 0 0 / 0.35)'
+  context.fill()
+  context.beginPath()
+  context.arc(center, center, center - 2, 0, Math.PI * 2)
+  context.fillStyle = color
+  context.fill()
+  context.lineWidth = 2.5
+  context.strokeStyle = '#FFFFFF'
+  context.stroke()
+  // Flecha
+  context.beginPath()
+  context.moveTo(center, 6)
+  context.lineTo(center + 6, center + 5)
+  context.lineTo(center, center + 1.5)
+  context.lineTo(center - 6, center + 5)
+  context.closePath()
+  context.fillStyle = '#FFFFFF'
+  context.fill()
+  return context.getImageData(0, 0, size, size)
+}
+
+function ensureTrainIcon(map: MapLibreMap, color: string): string | null {
+  const id = `train-${color}`
+  if (map.hasImage(id)) return id
+  const image = trainIcon(color)
+  if (!image) return null
+  map.addImage(id, image, { pixelRatio: TRAIN_ICON_RATIO })
+  return id
+}
+
+/** Pinta los trenes de la línea resaltada (lista vacía: ninguno). */
+export function setTrainData(map: MapLibreMap, trains: readonly EstimatedTrain[], color: string) {
+  const source = map.getSource<GeoJSONSource>(TRAINS_SOURCE)
+  if (!source) return
+  const icon = trains.length > 0 ? ensureTrainIcon(map, color) : null
+  source.setData({
+    type: 'FeatureCollection',
+    features: icon
+      ? trains.map((train) => ({
+          type: 'Feature' as const,
+          geometry: { type: 'Point' as const, coordinates: [train.lng, train.lat] },
+          properties: { id: train.id, icon, bearing: train.bearing },
+        }))
+      : [],
+  })
 }
