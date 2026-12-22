@@ -1,0 +1,2 @@
+# Los scripts se ejecutan con bash también en Windows: siempre LF
+*.sh text eol=lf
